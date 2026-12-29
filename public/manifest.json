@@ -1,0 +1,16 @@
+{
+  "name": "Eat Well — AI Schedule & Macro Tracker",
+  "short_name": "Eat Well",
+  "description": "Bitalyze-inspired AI calorie, macro, and workout-anchored eating schedule tracker.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0A0C0B",
+  "theme_color": "#0A0C0B",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

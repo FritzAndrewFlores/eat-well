@@ -1,0 +1,872 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import {
+  Camera,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Droplets,
+  Dumbbell,
+  Flame,
+  Loader2,
+  Minus,
+  Settings2,
+  Trash2,
+  Utensils,
+} from "lucide-react";
+import { useEatWellStore } from "@/store/useEatWellStore";
+import { buildAiHeaders } from "@/lib/api-client";
+import {
+  findUpNextSlotId,
+  formatTime12h,
+  getEffectiveDayTargets,
+  getTodayKey,
+  GOAL_META,
+  timeToMinutes,
+} from "@/lib/nutrition-engine";
+import { ConcentricRing } from "./ConcentricRing";
+import { FoodEntry, MealSlot } from "@/types/nutrition";
+
+interface TodayViewProps {
+  selectedDate: string;
+  onChangeDate: (date: string) => void;
+  onOpenScannerForSlot: (slotId?: string) => void;
+  onOpenScheduleSheet: () => void;
+  onOpenCoach: () => void;
+  onRequestSlotSuggestions: (slot: MealSlot) => void;
+  onEditFoodEntry: (entry: FoodEntry) => void;
+  onNotify: (message: string, onUndo?: () => void) => void;
+}
+
+export function TodayView({
+  selectedDate,
+  onChangeDate,
+  onOpenScannerForSlot,
+  onOpenScheduleSheet,
+  onOpenCoach,
+  onRequestSlotSuggestions,
+  onEditFoodEntry,
+  onNotify,
+}: TodayViewProps) {
+  const {
+    profile,
+    presets,
+    dailyLogs,
+    geminiApiKey,
+    switchDaySchedule,
+    deleteFoodEntry,
+    restoreFoodEntry,
+    addWater,
+    toggleFasting,
+    toggleWorkoutCompleted,
+  } = useEatWellStore();
+
+  const [switchingId, setSwitchingId] = useState<string | null>(null);
+  const [fastElapsed, setFastElapsed] = useState("0h 00m");
+
+  const todayKey = getTodayKey();
+  const log =
+    dailyLogs[selectedDate] ||
+    useEatWellStore.getState().getOrCreateDailyLog(selectedDate);
+
+  const totals = useMemo(() => {
+    return log.entries.reduce(
+      (acc, e) => ({
+        calories: acc.calories + e.calories,
+        protein: acc.protein + e.protein,
+        carbs: acc.carbs + e.carbs,
+        fat: acc.fat + e.fat,
+        fiber: acc.fiber + e.fiber,
+      }),
+      { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }
+    );
+  }, [log.entries]);
+
+  // Live fasting timer display
+  useEffect(() => {
+    if (!log.fastingStartedAt) {
+      setFastElapsed("0h 00m");
+      return;
+    }
+    const update = () => {
+      const diffMs = Math.max(
+        0,
+        Date.now() - new Date(log.fastingStartedAt!).getTime()
+      );
+      const totalMins = Math.floor(diffMs / 60000);
+      const h = Math.floor(totalMins / 60);
+      const m = totalMins % 60;
+      setFastElapsed(`${h}h ${String(m).padStart(2, "0")}m`);
+    };
+    update();
+    const id = setInterval(update, 30000);
+    return () => clearInterval(id);
+  }, [log.fastingStartedAt]);
+
+  const shiftDate = (delta: number) => {
+    const [y, m, d] = selectedDate.split("-").map(Number);
+    const dt = new Date(y, m - 1, d + delta);
+    const next = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(dt.getDate()).padStart(2, "0")}`;
+    onChangeDate(next);
+  };
+
+  const dateTitle =
+    selectedDate === todayKey
+      ? "Today"
+      : selectedDate === getTodayKey(-1)
+      ? "Yesterday"
+      : selectedDate === getTodayKey(1)
+      ? "Tomorrow"
+      : new Date(selectedDate + "T00:00:00").toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+        });
+
+  const handleToggleRestDay = async () => {
+    const nextIsRest = !log.isRestDay;
+    const nextGymTime = nextIsRest ? undefined : profile.usualGymTime || "18:00";
+    setSwitchingId("__rest__");
+    const dayTargets = getEffectiveDayTargets(profile, nextIsRest);
+    try {
+      const res = await fetch("/api/ai/schedule", {
+        method: "POST",
+        headers: await buildAiHeaders(geminiApiKey),
+        body: JSON.stringify({
+          dailyTargets: dayTargets,
+          goal: profile.goal,
+          wakeTime: profile.wakeTime,
+          sleepTime: profile.sleepTime,
+          isRestDay: nextIsRest,
+          gymTime: nextGymTime,
+          dietaryNotes: profile.dietaryNotes,
+          existingSlots: log.slots,
+          existingEntries: log.entries,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        switchDaySchedule({
+          date: selectedDate,
+          isRestDay: nextIsRest,
+          customGymTime: nextGymTime,
+          aiSlots: data.slots,
+          aiNote: data.note,
+        });
+      } else {
+        switchDaySchedule({
+          date: selectedDate,
+          isRestDay: nextIsRest,
+          customGymTime: nextGymTime,
+        });
+      }
+    } catch {
+      switchDaySchedule({
+        date: selectedDate,
+        isRestDay: nextIsRest,
+        customGymTime: nextGymTime,
+      });
+    } finally {
+      setSwitchingId(null);
+    }
+  };
+
+  const handleQuickPresetSwitch = async (presetId: string) => {
+    const preset = presets.find((p) => p.id === presetId);
+    if (!preset) return;
+    setSwitchingId(presetId);
+    const dayTargets = getEffectiveDayTargets(profile, preset.isRestDay);
+    try {
+      const res = await fetch("/api/ai/schedule", {
+        method: "POST",
+        headers: await buildAiHeaders(geminiApiKey),
+        body: JSON.stringify({
+          dailyTargets: dayTargets,
+          goal: profile.goal,
+          wakeTime: profile.wakeTime,
+          sleepTime: profile.sleepTime,
+          isRestDay: preset.isRestDay,
+          gymTime: preset.gymTime,
+          dietaryNotes: profile.dietaryNotes,
+          existingSlots: log.slots,
+          existingEntries: log.entries,
+        }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        switchDaySchedule({
+          date: selectedDate,
+          presetId: preset.id,
+          aiSlots: data.slots,
+          aiNote: data.note,
+        });
+      } else {
+        switchDaySchedule({ date: selectedDate, presetId: preset.id });
+      }
+    } catch {
+      switchDaySchedule({ date: selectedDate, presetId: preset.id });
+    } finally {
+      setSwitchingId(null);
+    }
+  };
+
+  const activeTargets = getEffectiveDayTargets(profile, log.isRestDay);
+
+  const calPct = Math.min(
+    1,
+    totals.calories / Math.max(1, activeTargets.calories)
+  );
+  const proteinPct = Math.min(
+    1,
+    totals.protein / Math.max(1, activeTargets.protein)
+  );
+  const waterPct = Math.min(100, Math.round((log.waterMl / profile.waterGoalMl) * 100));
+  const goalMeta = GOAL_META[profile.goal];
+
+  // Build timeline items inserting the Gym anchor marker at the right chronological spot
+  const gymMinutes = !log.isRestDay && log.gymTime ? timeToMinutes(log.gymTime) : null;
+  let gymInserted = false;
+  const upNextSlotId =
+    selectedDate === todayKey
+      ? findUpNextSlotId(log.slots, log.entries)
+      : undefined;
+
+  return (
+    <div className="space-y-5 pb-32">
+      {/* Top Bar */}
+      <header className="flex items-center justify-between pt-2">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => shiftDate(-1)}
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#8F9993] hover:bg-white/5 hover:text-white"
+            aria-label="Previous day"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <div>
+            <h1 className="text-[26px] font-bold tracking-tight text-white leading-none">
+              {dateTitle}
+            </h1>
+            <button
+              type="button"
+              onClick={onOpenCoach}
+              className="mt-1 block text-left text-xs text-[#8F9993] hover:text-white transition-colors"
+            >
+              {goalMeta.shortLabel} ·{" "}
+              {log.isRestDay
+                ? "Rest Day"
+                : `Gym ${formatTime12h(log.gymTime || "18:00")}`}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => shiftDate(1)}
+            className="flex h-8 w-8 items-center justify-center rounded-full text-[#8F9993] hover:bg-white/5 hover:text-white"
+            aria-label="Next day"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenScheduleSheet}
+            title="Switch gym schedule"
+            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/10 bg-[#141715] text-[#D7DFDA] hover:border-white/20"
+          >
+            <Clock className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenCoach}
+            title="Goal & AI Settings"
+            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/10 bg-[#141715] text-[#D7DFDA] hover:border-white/20"
+          >
+            <Settings2 className="h-4 w-4" />
+          </button>
+        </div>
+      </header>
+
+      {/* Hero Tactile Calorie Dial */}
+      <section className="flex flex-col items-center py-1">
+        {(() => {
+          const isOver = totals.calories > activeTargets.calories;
+          const delta = Math.abs(activeTargets.calories - totals.calories);
+          return (
+            <ConcentricRing
+              size={258}
+              progress={calPct}
+              accentColor="#22C58B"
+              secondaryProgress={proteinPct}
+              secondaryColor="#9EA856"
+              isOver={isOver}
+            >
+              <span className="text-[10px] font-semibold tracking-[0.22em] text-[#7F8B84] uppercase">
+                CALORIES
+              </span>
+              <span className="mt-1 text-[44px] font-extrabold leading-none tracking-tight text-white tabular-nums">
+                {totals.calories.toLocaleString()}
+              </span>
+              <span className="mt-1.5 text-[11px] font-medium text-[#8F9993] tabular-nums">
+                of {activeTargets.calories.toLocaleString()} kcal
+              </span>
+              <span
+                className={`mt-2 rounded-full px-2.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                  isOver
+                    ? "bg-[#EF4444]/15 text-[#FCA5A5]"
+                    : "bg-[#22C58B]/15 text-[#34D399]"
+                }`}
+              >
+                {isOver
+                  ? `+${delta.toLocaleString()} over`
+                  : `${delta.toLocaleString()} left`}
+              </span>
+              <span className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[#5CA4F8] tabular-nums">
+                <Droplets className="h-3 w-3 fill-[#5CA4F8]/30" />
+                {log.waterMl.toLocaleString()} / {profile.waterGoalMl.toLocaleString()} mL
+              </span>
+            </ConcentricRing>
+          );
+        })()}
+      </section>
+
+      {/* 2x2 Macro Cards (Exact Bitalyze Grid) */}
+      <section className="grid grid-cols-2 gap-3">
+        {[
+          {
+            label: "Protein eaten",
+            value: totals.protein,
+            target: activeTargets.protein,
+            color: "#34C77B",
+          },
+          {
+            label: "Fats eaten",
+            value: totals.fat,
+            target: activeTargets.fat,
+            color: "#E05D5D",
+          },
+          {
+            label: "Carbs eaten",
+            value: totals.carbs,
+            target: activeTargets.carbs,
+            color: "#E5B43B",
+          },
+          {
+            label: "Fiber eaten",
+            value: totals.fiber,
+            target: activeTargets.fiber,
+            color: "#9EA856",
+          },
+        ].map((m) => {
+          const pct = Math.min(100, Math.round((m.value / Math.max(1, m.target)) * 100));
+          return (
+            <div key={m.label} className="bitalyze-card p-4">
+              <div className="flex items-baseline gap-0.5 tabular-nums">
+                <span className="text-2xl font-bold text-white">{m.value}</span>
+                <span className="text-sm font-medium text-[#8F9993]">g</span>
+              </div>
+              <p className="mt-1 text-xs font-medium text-[#8F9993]">
+                {m.label}
+              </p>
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/8">
+                <div
+                  className="h-full rounded-full transition-all duration-500"
+                  style={{ width: `${pct}%`, backgroundColor: m.color }}
+                />
+              </div>
+              <p className="mt-2 text-xs text-[#6D7771] tabular-nums">
+                of {m.target}g
+              </p>
+            </div>
+          );
+        })}
+      </section>
+
+      {/* Active Gym Schedule Banner */}
+      <section className="bitalyze-card relative overflow-hidden px-3.5 py-2.5">
+        <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => toggleWorkoutCompleted(selectedDate)}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
+                log.workoutCompleted
+                  ? "border-[#22C58B]/50 bg-[#22C58B]/20 text-[#34D399]"
+                  : "border-white/10 bg-white/[0.04] text-[#9EA8A2]"
+              }`}
+              title="Toggle workout completed"
+            >
+              {log.workoutCompleted ? (
+                <Check className="h-4 w-4" />
+              ) : (
+                <Dumbbell className="h-4 w-4" />
+              )}
+            </button>
+            <h2 className="text-sm font-bold text-white leading-tight">
+              {log.isRestDay
+                ? "Rest & Recovery Day"
+                : `Gym at ${formatTime12h(log.gymTime || "18:00")}`}
+            </h2>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={switchingId !== null}
+              onClick={handleToggleRestDay}
+              className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
+                log.isRestDay
+                  ? "bg-white text-[#0A0C0B]"
+                  : "border border-white/15 bg-white/5 text-white hover:bg-white/10"
+              }`}
+            >
+              {switchingId === "__rest__" && (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              )}
+              Rest
+            </button>
+            <button
+              type="button"
+              onClick={onOpenScheduleSheet}
+              className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold text-white hover:bg-white/10"
+            >
+              Custom
+            </button>
+          </div>
+        </div>
+
+        {/* One-Tap Schedule Switcher Pills (only shown when user has saved presets) */}
+        {presets.length > 0 && (
+          <div className="mt-2.5 flex gap-1.5 overflow-x-auto no-scrollbar">
+            {presets.map((preset) => {
+              const isActive = log.activePresetId === preset.id;
+              const isLoading = switchingId === preset.id;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  disabled={switchingId !== null}
+                  onClick={() => handleQuickPresetSwitch(preset.id)}
+                  className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
+                    isActive
+                      ? "bg-white text-[#0A0C0B]"
+                      : "border border-white/10 bg-[#0D100E] text-[#B0BAB4] hover:border-white/25"
+                  }`}
+                >
+                  {isLoading && <Loader2 className="h-3 w-3 animate-spin" />}
+                  {preset.isRestDay
+                    ? "Rest Day"
+                    : formatTime12h(preset.gymTime || "18:00")}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Scheduled Meal Timeline */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold text-white">Eating Schedule</h2>
+        </div>
+
+        <div className="space-y-2.5">
+          {log.slots.map((slot) => {
+            const slotEntries = log.entries.filter((e) => e.slotId === slot.id);
+            const slotConsumed = slotEntries.reduce(
+              (acc, e) => ({
+                calories: acc.calories + e.calories,
+                protein: acc.protein + e.protein,
+                carbs: acc.carbs + e.carbs,
+                fat: acc.fat + e.fat,
+                fiber: acc.fiber + e.fiber,
+              }),
+              { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }
+            );
+            const pPct = Math.min(
+              100,
+              Math.round(
+                (slotConsumed.protein / Math.max(1, slot.target.protein)) * 100
+              )
+            );
+            const cPct = Math.min(
+              100,
+              Math.round(
+                (slotConsumed.carbs / Math.max(1, slot.target.carbs)) * 100
+              )
+            );
+            const fPct = Math.min(
+              100,
+              Math.round(
+                (slotConsumed.fat / Math.max(1, slot.target.fat)) * 100
+              )
+            );
+            const fibPct = Math.min(
+              100,
+              Math.round(
+                (slotConsumed.fiber / Math.max(1, slot.target.fiber || 5)) * 100
+              )
+            );
+            const isPeri =
+              slot.role === "pre_workout" || slot.role === "post_workout";
+
+            const slotMin = timeToMinutes(slot.time);
+            const shouldRenderGymBefore =
+              gymMinutes !== null && !gymInserted && slotMin > gymMinutes;
+            if (shouldRenderGymBefore) {
+              gymInserted = true;
+            }
+
+            return (
+              <div key={slot.id} className="space-y-2.5">
+                {shouldRenderGymBefore && (
+                  <div className="flex items-center gap-3 px-2 py-0.5">
+                    <div className="h-[1px] flex-1 bg-white/10" />
+                    <div className="flex items-center gap-1.5 rounded-full border border-white/12 bg-[#161917] px-3 py-1 text-[11px] font-semibold text-[#D7DFDA]">
+                      <Dumbbell className="h-3.5 w-3.5 text-white" />
+                      <span>
+                        Gym Session · {formatTime12h(log.gymTime || "18:00")}
+                      </span>
+                    </div>
+                    <div className="h-[1px] flex-1 bg-white/10" />
+                  </div>
+                )}
+
+                <div
+                  className={`bitalyze-card px-3.5 py-2.5 transition-colors ${
+                    upNextSlotId === slot.id ? "border-white/25" : ""
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="shrink-0 rounded-lg bg-white/8 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                        {formatTime12h(slot.time)}
+                      </span>
+                      <h3 className="truncate text-sm font-bold text-white">
+                        {slot.label}
+                      </h3>
+                      {upNextSlotId === slot.id ? (
+                        <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#0A0C0B]">
+                          Up Next
+                        </span>
+                      ) : isPeri ? (
+                        <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-[#9EA8A2]">
+                          {slot.role === "pre_workout" ? "Fuel" : "Recovery"}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <p className="shrink-0 text-xs font-bold text-white tabular-nums">
+                      {slotConsumed.calories}
+                      <span className="font-normal text-[#6D7771]">
+                        {" "}
+                        / {slot.target.calories} kcal
+                      </span>
+                    </p>
+                  </div>
+
+                  {/* Per-slot P/C/F/Fib Animated Liquid Water Gauges */}
+                  <div className="mt-2 grid grid-cols-4 gap-1.5 text-[10px] tabular-nums">
+                    {[
+                      {
+                        key: "P",
+                        val: slotConsumed.protein,
+                        target: slot.target.protein,
+                        pct: pPct,
+                        color: "#34C77B",
+                      },
+                      {
+                        key: "C",
+                        val: slotConsumed.carbs,
+                        target: slot.target.carbs,
+                        pct: cPct,
+                        color: "#E5B43B",
+                      },
+                      {
+                        key: "F",
+                        val: slotConsumed.fat,
+                        target: slot.target.fat,
+                        pct: fPct,
+                        color: "#E05D5D",
+                      },
+                      {
+                        key: "Fib",
+                        val: slotConsumed.fiber,
+                        target: slot.target.fiber || 5,
+                        pct: fibPct,
+                        color: "#9EA856",
+                      },
+                    ].map((m) => (
+                      <div
+                        key={m.key}
+                        className="relative overflow-hidden rounded-lg bg-[#181C1A] px-1.5 py-2 border border-white/10 shadow-[inset_0_1px_4px_rgba(0,0,0,0.45)]"
+                      >
+                        {/* Rising Liquid Body (Bottom -> Top) */}
+                        {m.pct > 0 && (
+                          <div
+                            className="pointer-events-none absolute inset-x-0 bottom-0 transition-all duration-700 ease-out"
+                            style={{
+                              height: `${m.pct >= 100 ? 100 : Math.max(12, m.pct)}%`,
+                              backgroundColor: m.color,
+                            }}
+                          >
+                            {/* Animated Dual-Layer Water Surface Wave */}
+                            {m.pct < 100 && (
+                              <>
+                                <svg
+                                  viewBox="0 0 240 16"
+                                  preserveAspectRatio="none"
+                                  className="liquid-wave-back absolute -top-[7px] left-0 h-[9px] w-[200%] opacity-45"
+                                  style={{ color: m.color }}
+                                >
+                                  <path
+                                    fill="currentColor"
+                                    d="M0,8 Q30,1 60,8 T120,8 T180,8 T240,8 L240,16 L0,16 Z"
+                                  />
+                                </svg>
+                                <svg
+                                  viewBox="0 0 240 16"
+                                  preserveAspectRatio="none"
+                                  className="liquid-wave-front absolute -top-[6px] left-0 h-[8px] w-[200%]"
+                                  style={{ color: m.color }}
+                                >
+                                  <path
+                                    fill="currentColor"
+                                    d="M0,7 Q30,13 60,7 T120,7 T180,7 T240,7 L240,16 L0,16 Z"
+                                  />
+                                </svg>
+                              </>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Subtle Glass Highlight */}
+                        <div className="pointer-events-none absolute inset-x-0 top-0 h-[40%] bg-gradient-to-b from-white/[0.08] to-transparent" />
+
+                        <div className="relative z-10 flex items-center justify-center truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]">
+                          <span className="truncate">
+                            <span
+                              className="font-extrabold"
+                              style={{
+                                color: m.pct >= 55 ? "#FFFFFF" : m.color,
+                              }}
+                            >
+                              {m.key}{" "}
+                            </span>
+                            <span className="text-white font-bold">
+                              {m.val}
+                            </span>
+                            <span
+                              className={
+                                m.pct >= 55 ? "text-white/90" : "text-white/60"
+                              }
+                            >
+                              /{m.target}g
+                            </span>
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Logged foods inside this slot (tap row to edit/scale/move) */}
+                  {slotEntries.length > 0 && (
+                    <div className="mt-2 space-y-1.5 border-t border-white/6 pt-2">
+                      {slotEntries.map((entry) => (
+                        <div
+                          key={entry.id}
+                          onClick={() => onEditFoodEntry(entry)}
+                          role="button"
+                          tabIndex={0}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              onEditFoodEntry(entry);
+                            }
+                          }}
+                          className="flex cursor-pointer items-center justify-between gap-2 rounded-xl bg-white/[0.03] px-2.5 py-1.5 hover:bg-white/[0.07] transition-colors"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            {entry.imageUrl ? (
+                              <img
+                                src={entry.imageUrl}
+                                alt={entry.name}
+                                className="h-8 w-8 rounded-lg object-cover border border-white/10 shrink-0"
+                              />
+                            ) : (
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/6 text-[#9EA8A2]">
+                                <Flame className="h-3.5 w-3.5 text-[#E68A3E]" />
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-semibold text-white">
+                                {entry.name}
+                              </p>
+                              <p className="text-[11px] text-[#8F9993] tabular-nums">
+                                {entry.calories} kcal · {entry.protein}P{" "}
+                                {entry.carbs}C {entry.fat}F
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const removed = deleteFoodEntry(
+                                selectedDate,
+                                entry.id
+                              );
+                              if (removed) {
+                                onNotify(`Removed ${removed.name}`, () =>
+                                  restoreFoodEntry(selectedDate, removed)
+                                );
+                              }
+                            }}
+                            className="p-1 text-[#6D7771] hover:text-[#E05D5D]"
+                            aria-label="Remove food entry"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Quick slot actions */}
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onOpenScannerForSlot(slot.id)}
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-white/8 py-1.5 text-xs font-semibold text-white hover:bg-white/12 transition-colors"
+                    >
+                      <Camera className="h-3.5 w-3.5" />
+                      Snap / Log Meal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onRequestSlotSuggestions(slot)}
+                      className="flex items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-transparent px-3 py-1.5 text-xs font-semibold text-[#D7DFDA] hover:bg-white/8 hover:text-white transition-colors"
+                    >
+                      <Utensils className="h-3.5 w-3.5 text-[#9EA8A2]" />
+                      Ideas
+                    </button>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Hydration & Fast Wave Cards */}
+      <section className="grid grid-cols-2 gap-3">
+        {/* Hydration Card (tap card +250mL, tap minus -250mL) */}
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => addWater(selectedDate, 250)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") addWater(selectedDate, 250);
+          }}
+          className="bitalyze-card relative cursor-pointer overflow-hidden p-4 pb-6 text-left transition-transform active:scale-[0.98] focus:outline-none"
+        >
+          {/* Rising water fill (0% -> 100% full card height) */}
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#2E6BBF]/90 via-[#4B89DC]/65 to-[#5CA4F8]/40 transition-all duration-500 ease-out"
+            style={{
+              height: `${waterPct === 0 ? 14 : Math.min(100, Math.max(18, waterPct))}%`,
+            }}
+          >
+            <svg
+              viewBox="0 0 200 12"
+              preserveAspectRatio="none"
+              className="absolute -top-2.5 left-0 h-3 w-full fill-[#5CA4F8]/40"
+            >
+              <path d="M0,6 Q50,0 100,6 T200,6 L200,12 L0,12 Z" />
+            </svg>
+          </div>
+
+          <div className="relative z-10">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-bold text-white">Hydration</p>
+              {log.waterMl > 0 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    addWater(selectedDate, -250);
+                  }}
+                  aria-label="Subtract 250 mL water"
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-black/30 text-white/85 backdrop-blur-sm hover:bg-black/50 active:scale-90 transition-all"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+            <div className="mt-2 flex items-baseline gap-1 tabular-nums">
+              <span className="text-2xl font-bold text-white">
+                {log.waterMl.toLocaleString()}
+              </span>
+              <span className="text-xs text-white/70">mL</span>
+            </div>
+            <p className="mt-1 text-[11px] text-white/75">
+              {waterPct}% of daily goal · +250mL
+            </p>
+          </div>
+        </div>
+
+        {/* Fast Card */}
+        {(() => {
+          const fastHours = log.fastingStartedAt
+            ? Math.max(
+                0,
+                (Date.now() - new Date(log.fastingStartedAt).getTime()) / 3600000
+              )
+            : 0;
+          const fastPct = Math.min(100, Math.round((fastHours / 16) * 100));
+          return (
+            <button
+              type="button"
+              onClick={() => toggleFasting(selectedDate)}
+              className="bitalyze-card relative overflow-hidden p-4 pb-6 text-left transition-transform active:scale-[0.98] focus:outline-none"
+            >
+              <div
+                className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#9A6B26]/90 via-[#B88436]/65 to-[#D4A04B]/40 transition-all duration-500 ease-out"
+                style={{
+                  height: `${log.fastingStartedAt ? Math.max(22, fastPct) : 14}%`,
+                }}
+              >
+                <svg
+                  viewBox="0 0 200 12"
+                  preserveAspectRatio="none"
+                  className="absolute -top-2.5 left-0 h-3 w-full fill-[#D4A04B]/40"
+                >
+                  <path d="M0,6 Q50,0 100,6 T200,6 L200,12 L0,12 Z" />
+                </svg>
+              </div>
+
+              <div className="relative z-10">
+                <p className="text-sm font-bold text-white">Fast</p>
+                <div className="mt-2 tabular-nums">
+                  <span className="text-2xl font-bold text-white">
+                    {fastElapsed}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11px] text-white/75">
+                  {log.fastingStartedAt
+                    ? "Fasting active · tap to end"
+                    : "Tap to start fasting"}
+                </p>
+              </div>
+            </button>
+          );
+        })()}
+      </section>
+    </div>
+  );
+}

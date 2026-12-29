@@ -1,0 +1,176 @@
+@import "tailwindcss";
+
+:root {
+  --bg-canvas: #0a0c0b;
+  --bg-card: #141715;
+  --bg-card-elevated: #1a1e1c;
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-strong: rgba(255, 255, 255, 0.14);
+  --text-primary: #f5f7f5;
+  --text-secondary: #8f9993;
+  --accent-emerald: #22c58b;
+  --accent-olive: #9ea856;
+  --macro-cal: #e68a3e;
+  --macro-protein: #34c77b;
+  --macro-carbs: #e5b43b;
+  --macro-fat: #e05d5d;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-jakarta), system-ui, -apple-system, sans-serif;
+  margin: 0;
+  padding: 0;
+  min-height: 100dvh;
+  overflow-x: hidden;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.bitalyze-card {
+  background: linear-gradient(180deg, #161917 0%, #121513 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 22px;
+}
+
+.bitalyze-card-soft {
+  background: #141715;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  border-radius: 20px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+  opacity: 0.7;
+}
+
+/* Hide clunky browser number spinners for native mobile feel */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+@keyframes liquid-wave-flow {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.liquid-wave-front {
+  animation: liquid-wave-flow 2.8s linear infinite;
+}
+
+.liquid-wave-back {
+  animation: liquid-wave-flow 4.4s linear infinite reverse;
+}
+
+/* Lightweight compositor-only transitions (transform + opacity only) */
+@keyframes ew-view-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ew-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ew-sheet-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes ew-toast-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes ew-step-in {
+  from {
+    opacity: 0;
+    transform: translate3d(8px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.anim-view {
+  animation: ew-view-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-backdrop {
+  animation: ew-backdrop-in 160ms ease-out both;
+}
+
+.anim-sheet {
+  animation: ew-sheet-in 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-toast {
+  animation: ew-toast-in 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.anim-step {
+  animation: ew-step-in 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .anim-view,
+  .anim-backdrop,
+  .anim-sheet,
+  .anim-toast,
+  .anim-step,
+  .liquid-wave-front,
+  .liquid-wave-back {
+    animation: none !important;
+    transition: none !important;
+  }
+}
