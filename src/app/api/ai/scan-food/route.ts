@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { Type } from "@google/genai";
 import { guardAiRequest } from "@/lib/api-auth";
-import { extractJson, generateWithRetry, getGeminiClient } from "@/lib/gemini";
+import { generateStructuredJson, hasAnyAiProvider } from "@/lib/ai-router";
 import {
   FILIPINO_PORTION_REFERENCE,
   reconcileFoodAnalysis,
@@ -21,7 +21,8 @@ const SCAN_RESPONSE_SCHEMA = {
           name: { type: Type.STRING },
           portion: {
             type: Type.STRING,
-            description: "Include estimated cooked weight in grams, e.g. '1 cup (158g)' or '145g cooked'",
+            description:
+              "Include estimated cooked weight in grams, e.g. '1 cup (158g)' or '145g cooked'",
           },
           protein: { type: Type.NUMBER },
           carbs: { type: Type.NUMBER },
@@ -34,6 +35,21 @@ const SCAN_RESPONSE_SCHEMA = {
   },
   required: ["name", "confidenceNote", "items"],
 };
+
+const SCAN_JSON_CONTRACT = `{
+  "name": "Overall dish name",
+  "confidenceNote": "Short note on visual portion confidence",
+  "items": [
+    {
+      "name": "Component name",
+      "portion": "150g cooked",
+      "protein": 30,
+      "carbs": 40,
+      "fat": 10,
+      "fiber": 2
+    }
+  ]
+}`;
 
 export async function POST(req: Request) {
   try {
@@ -53,12 +69,11 @@ export async function POST(req: Request) {
       );
     }
 
-    const ai = getGeminiClient(req);
-    if (!ai) {
+    if (!hasAnyAiProvider(req, true)) {
       const demo = reconcileFoodAnalysis({
         name: body.note?.trim() || "Chicken Adobo with White Rice",
         confidenceNote:
-          "Demo estimate (configure GEMINI_API_KEY for live photo vision).",
+          "Demo estimate (add GEMINI_API_KEY, GROQ_API_KEY, MISTRAL_API_KEY, or OPENROUTER_API_KEY for live photo vision).",
         items: [
           {
             name: "Braised Chicken Adobo",
@@ -101,30 +116,7 @@ ${hintContext}
 
 Return strict JSON matching the schema. Server code will compute exact Atwater calories (4*P + 4*C + 9*F) and sum all items.`;
 
-    const response = await generateWithRetry(ai, {
-      model: "gemini-2.5-flash",
-      contents: [
-        {
-          role: "user",
-          parts: [
-            { text: prompt },
-            {
-              inlineData: {
-                mimeType: body.mimeType || "image/jpeg",
-                data: base64Data,
-              },
-            },
-          ],
-        },
-      ],
-      config: {
-        temperature: 0.15,
-        responseMimeType: "application/json",
-        responseSchema: SCAN_RESPONSE_SCHEMA,
-      },
-    });
-
-    const rawParsed = extractJson<{
+    const result = await generateStructuredJson<{
       name?: string;
       confidenceNote?: string;
       items?: Array<{
@@ -135,17 +127,31 @@ Return strict JSON matching the schema. Server code will compute exact Atwater c
         fat?: number;
         fiber?: number;
       }>;
-    }>(response.text || "{}");
+    }>(req, {
+      prompt,
+      jsonContract: SCAN_JSON_CONTRACT,
+      geminiSchema: SCAN_RESPONSE_SCHEMA,
+      image: {
+        base64: base64Data,
+        mimeType: body.mimeType || "image/jpeg",
+      },
+      temperature: 0.15,
+    });
 
-    const reconciled = reconcileFoodAnalysis(rawParsed, "Scanned Meal");
-    return NextResponse.json({ ...reconciled, usedFallback: false });
+    const reconciled = reconcileFoodAnalysis(result.data, "Scanned Meal");
+    return NextResponse.json({
+      ...reconciled,
+      provider: result.provider,
+      usedFallback: false,
+    });
   } catch (err) {
     console.error("scan-food error:", err);
     return NextResponse.json(
       {
-        error: "Failed to analyze meal photo. Check your API key or try again.",
+        error:
+          "All configured vision AI providers are currently at quota. Try again shortly or add another free provider key.",
       },
-      { status: 500 }
+      { status: 503 }
     );
   }
 }

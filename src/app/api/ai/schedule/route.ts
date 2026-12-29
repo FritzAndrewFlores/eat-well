@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { Type } from "@google/genai";
 import { guardAiRequest } from "@/lib/api-auth";
-import { extractJson, generateWithRetry, getGeminiClient } from "@/lib/gemini";
+import { generateStructuredJson, hasAnyAiProvider } from "@/lib/ai-router";
 import { normalizeAndLockSchedule } from "@/lib/ai-guardrails";
 import {
   GOAL_META,
@@ -62,6 +62,20 @@ const SCHEDULE_RESPONSE_SCHEMA = {
   required: ["note", "slots"],
 };
 
+const SCHEDULE_JSON_CONTRACT = `{
+  "gymTime": "18:00",
+  "note": "Short schedule summary",
+  "slots": [
+    {
+      "id": "slot-1",
+      "label": "Breakfast",
+      "time": "08:00",
+      "role": "breakfast",
+      "target": { "protein": 35, "carbs": 55, "fat": 15, "fiber": 7 }
+    }
+  ]
+}`;
+
 export async function POST(req: Request) {
   try {
     const blocked = await guardAiRequest(req);
@@ -103,8 +117,7 @@ export async function POST(req: Request) {
       fallbackSlots: deterministic.slots,
     });
 
-    const ai = getGeminiClient(req);
-    if (!ai) {
+    if (!hasAnyAiProvider(req, false)) {
       return NextResponse.json({
         slots: exactDeterministicSlots,
         note: deterministic.note,
@@ -153,44 +166,53 @@ Sports-Nutrition Timing Rules:
 4. Non-peri-workout windows: distribute remaining protein (>=0.4g/kg per meal) and healthy fats evenly between wake and sleep (last meal >=90 min before sleep).
 5. All times MUST be 24-hour "HH:MM". Server code will normalize your macro ratios so the unlocked slots sum to 100.0% of the exact remaining daily P/C/F/Fiber targets.`;
 
-    const response = await generateWithRetry(ai, {
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
+    try {
+      const result = await generateStructuredJson<{
+        gymTime?: string;
+        note?: string;
+        slots?: MealSlot[];
+      }>(req, {
+        prompt,
+        jsonContract: SCHEDULE_JSON_CONTRACT,
+        geminiSchema: SCHEDULE_RESPONSE_SCHEMA,
         temperature: 0.15,
-        responseMimeType: "application/json",
-        responseSchema: SCHEDULE_RESPONSE_SCHEMA,
-      },
-    });
+      });
 
-    const parsed = extractJson<{
-      gymTime?: string;
-      note?: string;
-      slots?: MealSlot[];
-    }>(response.text || "{}");
+      const parsed = result.data;
+      if (!Array.isArray(parsed.slots) || parsed.slots.length === 0) {
+        return NextResponse.json({
+          slots: exactDeterministicSlots,
+          note: deterministic.note,
+          usedFallback: true,
+        });
+      }
 
-    if (!Array.isArray(parsed.slots) || parsed.slots.length === 0) {
+      const normalizedSlots = normalizeAndLockSchedule({
+        dailyTargets: body.dailyTargets,
+        existingSlots,
+        existingEntries,
+        proposedSlots: parsed.slots,
+        fallbackSlots: exactDeterministicSlots,
+      });
+
+      return NextResponse.json({
+        gymTime: parsed.gymTime || body.gymTime,
+        note: parsed.note || deterministic.note,
+        slots: normalizedSlots,
+        provider: result.provider,
+        usedFallback: false,
+      });
+    } catch (providerErr) {
+      console.warn(
+        "ai/schedule falling back to deterministic engine:",
+        providerErr instanceof Error ? providerErr.message : providerErr
+      );
       return NextResponse.json({
         slots: exactDeterministicSlots,
         note: deterministic.note,
         usedFallback: true,
       });
     }
-
-    const normalizedSlots = normalizeAndLockSchedule({
-      dailyTargets: body.dailyTargets,
-      existingSlots,
-      existingEntries,
-      proposedSlots: parsed.slots,
-      fallbackSlots: exactDeterministicSlots,
-    });
-
-    return NextResponse.json({
-      gymTime: parsed.gymTime || body.gymTime,
-      note: parsed.note || deterministic.note,
-      slots: normalizedSlots,
-      usedFallback: false,
-    });
   } catch (err) {
     console.error("ai/schedule error:", err);
     return NextResponse.json(

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { Type } from "@google/genai";
 import { guardAiRequest } from "@/lib/api-auth";
-import { extractJson, generateWithRetry, getGeminiClient } from "@/lib/gemini";
+import { generateStructuredJson, hasAnyAiProvider } from "@/lib/ai-router";
 import {
   FILIPINO_PORTION_REFERENCE,
   reconcileFoodAnalysis,
@@ -20,7 +20,8 @@ const PARSE_RESPONSE_SCHEMA = {
           name: { type: Type.STRING },
           portion: {
             type: Type.STRING,
-            description: "Exact quantity and gram equivalent, e.g. '200g cooked' or '1.5 cups (237g)'",
+            description:
+              "Exact quantity and gram equivalent, e.g. '200g cooked' or '1.5 cups (237g)'",
           },
           protein: { type: Type.NUMBER },
           carbs: { type: Type.NUMBER },
@@ -33,6 +34,20 @@ const PARSE_RESPONSE_SCHEMA = {
   },
   required: ["name", "items"],
 };
+
+const PARSE_JSON_CONTRACT = `{
+  "name": "Concise meal title",
+  "items": [
+    {
+      "name": "Ingredient name",
+      "portion": "150g cooked",
+      "protein": 30,
+      "carbs": 40,
+      "fat": 8,
+      "fiber": 2
+    }
+  ]
+}`;
 
 function localEstimate(text: string) {
   const lower = text.toLowerCase();
@@ -47,7 +62,9 @@ function localEstimate(text: string) {
 
   if (lower.includes("chicken")) {
     const gMatch = lower.match(/(\d+)\s*g\s*(?:grilled\s+|cooked\s+)?chicken/);
-    const grams = gMatch ? Math.min(1000, Math.max(30, parseInt(gMatch[1], 10))) : 150;
+    const grams = gMatch
+      ? Math.min(1000, Math.max(30, parseInt(gMatch[1], 10)))
+      : 150;
     const scale = grams / 100;
     items.push({
       name: "Cooked Chicken Breast",
@@ -155,8 +172,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const ai = getGeminiClient(req);
-    if (!ai) {
+    if (!hasAnyAiProvider(req, false)) {
       return NextResponse.json(localEstimate(text));
     }
 
@@ -173,30 +189,37 @@ Rules:
 ${FILIPINO_PORTION_REFERENCE}
 ${philFctContext}`;
 
-    const response = await generateWithRetry(ai, {
-      model: "gemini-2.5-flash",
-      contents: prompt,
-      config: {
-        temperature: 0.1,
-        responseMimeType: "application/json",
-        responseSchema: PARSE_RESPONSE_SCHEMA,
-      },
-    });
-
-    const rawParsed = extractJson<{
-      name?: string;
-      items?: Array<{
+    try {
+      const result = await generateStructuredJson<{
         name?: string;
-        portion?: string;
-        protein?: number;
-        carbs?: number;
-        fat?: number;
-        fiber?: number;
-      }>;
-    }>(response.text || "{}");
+        items?: Array<{
+          name?: string;
+          portion?: string;
+          protein?: number;
+          carbs?: number;
+          fat?: number;
+          fiber?: number;
+        }>;
+      }>(req, {
+        prompt,
+        jsonContract: PARSE_JSON_CONTRACT,
+        geminiSchema: PARSE_RESPONSE_SCHEMA,
+        temperature: 0.1,
+      });
 
-    const reconciled = reconcileFoodAnalysis(rawParsed, text.slice(0, 48));
-    return NextResponse.json({ ...reconciled, usedFallback: false });
+      const reconciled = reconcileFoodAnalysis(result.data, text.slice(0, 48));
+      return NextResponse.json({
+        ...reconciled,
+        provider: result.provider,
+        usedFallback: false,
+      });
+    } catch (providerErr) {
+      console.warn(
+        "parse-meal falling back to local estimator:",
+        providerErr instanceof Error ? providerErr.message : providerErr
+      );
+      return NextResponse.json(localEstimate(text));
+    }
   } catch (err) {
     console.error("parse-meal error:", err);
     return NextResponse.json(
