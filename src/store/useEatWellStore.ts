@@ -67,6 +67,8 @@ interface EatWellState {
   ) => void;
   restoreFoodEntry: (date: string, entry: FoodEntry) => void;
   deleteFoodEntry: (date: string, entryId: string) => FoodEntry | null;
+  clearDayEntries: (date: string) => FoodEntry[];
+  restoreDayEntries: (date: string, entries: FoodEntry[]) => void;
   addWater: (date: string, deltaMl: number) => void;
   toggleFasting: (date: string) => void;
   toggleWorkoutCompleted: (date: string) => void;
@@ -443,6 +445,39 @@ export const useEatWellStore = create<EatWellState>()(
           },
         });
         return removed;
+      },
+
+      clearDayEntries: (date) => {
+        const state = get();
+        const log = state.dailyLogs[date];
+        if (!log || log.entries.length === 0) return [];
+        const removed = [...log.entries];
+        set({
+          dailyLogs: {
+            ...state.dailyLogs,
+            [date]: {
+              ...log,
+              entries: [],
+            },
+          },
+        });
+        return removed;
+      },
+
+      restoreDayEntries: (date, entries) => {
+        if (entries.length === 0) return;
+        const state = get();
+        const log =
+          state.dailyLogs[date] || createEmptyDailyLog(date, state.presets, state.profile);
+        set({
+          dailyLogs: {
+            ...state.dailyLogs,
+            [date]: {
+              ...log,
+              entries,
+            },
+          },
+        });
       },
 
       addWater: (date, deltaMl) => {

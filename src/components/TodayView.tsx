@@ -12,6 +12,7 @@ import {
   Flame,
   Loader2,
   Minus,
+  RotateCcw,
   Settings2,
   Trash2,
   Utensils,
@@ -58,6 +59,8 @@ export function TodayView({
     switchDaySchedule,
     deleteFoodEntry,
     restoreFoodEntry,
+    clearDayEntries,
+    restoreDayEntries,
     addWater,
     toggleFasting,
     toggleWorkoutCompleted,
@@ -334,6 +337,23 @@ export function TodayView({
             </ConcentricRing>
           );
         })()}
+        {log.entries.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              const removed = clearDayEntries(selectedDate);
+              if (removed.length > 0) {
+                onNotify("Reset calories for this day", () =>
+                  restoreDayEntries(selectedDate, removed)
+                );
+              }
+            }}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-semibold text-[#8F9993] transition hover:border-white/20 hover:text-white active:scale-[0.97]"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Reset calories
+          </button>
+        )}
       </section>
 
       {/* 2x2 Macro Cards (Exact Bitalyze Grid) */}
