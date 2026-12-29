@@ -79,7 +79,7 @@ export default function HomePage() {
   return (
     <div className="min-h-dvh bg-[#050606] flex justify-center">
       {/* Mobile-first Bitalyze App Shell */}
-      <main className="relative w-full max-w-[440px] min-h-dvh bg-[#0A0C0B] px-4 pt-3 sm:border-x sm:border-white/[0.06] shadow-2xl">
+      <main className="relative w-full max-w-[440px] min-h-dvh bg-[#0A0C0B] px-4 sm:border-x sm:border-white/[0.06] shadow-2xl">
         <div key={activeTab} className="anim-view">
           {activeTab === "today" && (
             <TodayView

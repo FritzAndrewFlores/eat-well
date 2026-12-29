@@ -127,7 +127,7 @@ export function ScheduleView({ selectedDate, onSwitched }: ScheduleViewProps) {
 
   return (
     <div className="space-y-5 pb-32">
-      <header className="pt-2">
+      <header className="sticky top-0 z-30 -mx-4 border-b border-white/[0.04] bg-[#0A0C0B]/92 px-4 pt-5 pb-3 backdrop-blur-md">
         <h1 className="text-[28px] font-bold tracking-tight text-white">
           Schedules
         </h1>

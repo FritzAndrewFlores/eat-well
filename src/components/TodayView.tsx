@@ -238,7 +238,7 @@ export function TodayView({
   return (
     <div className="space-y-5 pb-32">
       {/* Top Bar */}
-      <header className="flex items-center justify-between pt-2">
+      <header className="sticky top-0 z-30 -mx-4 flex items-center justify-between border-b border-white/[0.04] bg-[#0A0C0B]/92 px-4 pt-5 pb-3 backdrop-blur-md">
         <div className="flex items-center gap-2">
           <button
             type="button"

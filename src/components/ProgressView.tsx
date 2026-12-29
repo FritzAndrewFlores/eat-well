@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { useEatWellStore } from "@/store/useEatWellStore";
-import { calculateBmi, getTodayKey, GOAL_META } from "@/lib/nutrition-engine";
+import { calculateBmi, getTodayKey } from "@/lib/nutrition-engine";
 import { ConcentricRing } from "./ConcentricRing";
 
 type CalendarMetric = "calories" | "protein" | "carbs" | "fat";
@@ -149,15 +149,10 @@ export function ProgressView() {
 
   return (
     <div className="space-y-6 pb-32">
-      <header className="pt-2">
-        <div className="flex items-baseline gap-2.5">
-          <h1 className="text-[28px] font-bold tracking-tight text-white">
-            Progress
-          </h1>
-          <span className="text-xs font-semibold text-[#34D399]">
-            {GOAL_META[profile.goal].label}
-          </span>
-        </div>
+      <header className="sticky top-0 z-30 -mx-4 border-b border-white/[0.04] bg-[#0A0C0B]/92 px-4 pt-5 pb-3 backdrop-blur-md">
+        <h1 className="text-[28px] font-bold tracking-tight text-white">
+          Progress
+        </h1>
       </header>
 
       {/* Top 3 Concentric Rings (Bitalyze Progress Header) */}
