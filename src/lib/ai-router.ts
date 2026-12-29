@@ -156,10 +156,38 @@ function getProvidersByName(): Record<string, OpenAiCompatProvider> {
       apiKey: cleanApiKey(process.env.GROQ_API_KEY),
       endpoint: "https://api.groq.com/openai/v1/chat/completions",
       textModels: [
-        "llama-3.3-70b-versatile",
-        "meta-llama/llama-4-scout-17b-16e-instruct",
+        "qwen/qwen3.8-27b",
+        "openai/gpt-oss-120b",
+        "openai/gpt-oss-20b",
       ],
-      visionModels: ["meta-llama/llama-4-scout-17b-16e-instruct"],
+      visionModels: [], // Groq free tier currently hosts text/audio models only
+    },
+    sambanova: {
+      name: "sambanova",
+      apiKey: cleanApiKey(process.env.SAMBANOVA_API_KEY),
+      endpoint: "https://api.sambanova.ai/v1/chat/completions",
+      textModels: ["gemma-4-31B-it", "gpt-oss-120b", "GLM-5.3"],
+      visionModels: ["gemma-4-31B-it"],
+    },
+    openrouter: {
+      name: "openrouter",
+      apiKey: cleanApiKey(process.env.OPENROUTER_API_KEY),
+      endpoint: "https://openrouter.ai/api/v1/chat/completions",
+      textModels: [
+        "google/gemma-4-31b-it:free",
+        "z-ai/glm-5.3:free",
+        "nvidia/nemotron-3.5-lightning:free",
+      ],
+      visionModels: [
+        "google/gemma-4-31b-it:free",
+        "google/gemma-4-26b-a4b-it:free",
+        "nvidia/nemotron-3.5-super-vl:free",
+        "particle-ai/particle-1:free",
+      ],
+      extraHeaders: {
+        "HTTP-Referer": "https://eat-well-eta.vercel.app",
+        "X-Title": "Eat Well",
+      },
     },
     mistral: {
       name: "mistral",
@@ -171,38 +199,9 @@ function getProvidersByName(): Record<string, OpenAiCompatProvider> {
     "github-models": {
       name: "github-models",
       apiKey: cleanApiKey(process.env.GITHUB_MODELS_TOKEN),
-      endpoint: "https://models.inference.ai.azure.com/chat/completions",
-      textModels: ["gpt-4o-mini", "Llama-3.3-70B-Instruct"],
-      visionModels: ["gpt-4o-mini"],
-    },
-    openrouter: {
-      name: "openrouter",
-      apiKey: cleanApiKey(process.env.OPENROUTER_API_KEY),
-      endpoint: "https://openrouter.ai/api/v1/chat/completions",
-      textModels: [
-        "google/gemini-2.0-flash-exp:free",
-        "meta-llama/llama-3.3-70b-instruct:free",
-        "deepseek/deepseek-chat-v3-0324:free",
-      ],
-      visionModels: [
-        "google/gemini-2.0-flash-exp:free",
-        "meta-llama/llama-4-scout:free",
-        "qwen/qwen2.5-vl-72b-instruct:free",
-      ],
-      extraHeaders: {
-        "HTTP-Referer": "https://eat-well-eta.vercel.app",
-        "X-Title": "Eat Well",
-      },
-    },
-    sambanova: {
-      name: "sambanova",
-      apiKey: cleanApiKey(process.env.SAMBANOVA_API_KEY),
-      endpoint: "https://api.sambanova.ai/v1/chat/completions",
-      textModels: [
-        "Meta-Llama-3.3-70B-Instruct",
-        "Llama-4-Scout-17B-16E-Instruct",
-      ],
-      visionModels: ["Llama-4-Scout-17B-16E-Instruct"],
+      endpoint: "https://models.github.ai/inference/chat/completions",
+      textModels: ["openai/gpt-4o-mini"],
+      visionModels: ["openai/gpt-4o-mini"],
     },
     cerebras: {
       name: "cerebras",
@@ -216,26 +215,25 @@ function getProvidersByName(): Record<string, OpenAiCompatProvider> {
 
 /**
  * Task-aware provider sequence:
- * - Vision (photo food scanning): prioritizes strongest multimodal accuracy first.
- * - Text (schedules, meal parsing, meal suggestions): prioritizes ultra-low-latency 70B JSON inference first.
+ * - Vision (photo food scanning): prioritizes live-verified multimodal models first.
+ * - Text (schedules, meal parsing, meal suggestions): prioritizes ultra-low-latency JSON inference first.
  */
 const VISION_ORDER = [
   "gemini",
-  "groq",
+  "sambanova",
+  "openrouter",
   "mistral",
   "github-models",
-  "openrouter",
-  "sambanova",
 ] as const;
 
 const TEXT_ORDER = [
   "groq",
-  "gemini",
   "sambanova",
+  "gemini",
   "cerebras",
+  "openrouter",
   "mistral",
   "github-models",
-  "openrouter",
 ] as const;
 
 export function hasAnyAiProvider(req: Request, needsVision = false): boolean {
@@ -355,12 +353,8 @@ async function callOpenAiCompat<T>(
         ],
       };
 
-      if (
-        !options.image ||
-        provider.name === "groq" ||
-        provider.name === "mistral" ||
-        provider.name === "github-models"
-      ) {
+      // Use strict json_object mode for text endpoints that support it; keep vision prompt-only for broad compatibility
+      if (!options.image && (provider.name === "groq" || provider.name === "mistral")) {
         body.response_format = { type: "json_object" };
       }
 
