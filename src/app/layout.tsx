@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { PwaUpdatePrompt } from "@/components/PwaUpdatePrompt";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -39,6 +40,7 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${jakarta.variable} dark`}>
       <body className="bg-[#0A0C0B] text-[#F5F7F5] antialiased selection:bg-[#22C58B]/30">
+        <PwaUpdatePrompt />
         {children}
       </body>
     </html>

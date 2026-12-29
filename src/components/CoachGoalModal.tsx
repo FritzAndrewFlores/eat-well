@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Check, Clock, Info, LogOut, X } from "lucide-react";
+import { AlertTriangle, Check, Clock, Info, LogOut, RefreshCw, X } from "lucide-react";
 import type { User } from "firebase/auth";
+import { forceRefreshPwa } from "@/components/PwaUpdatePrompt";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import {
   calculateMacroPercentages,
@@ -652,6 +653,15 @@ export function CoachGoalModal({
         >
           <Check className="h-4 w-4" />
           Apply Goal &amp; Rebuild Schedules
+        </button>
+
+        <button
+          type="button"
+          onClick={() => void forceRefreshPwa()}
+          className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-white/[0.08] bg-transparent py-2.5 text-xs font-semibold text-[#8F9993] transition hover:border-white/20 hover:text-white active:scale-[0.98]"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Refresh App for Latest Update
         </button>
       </div>
     </div>
