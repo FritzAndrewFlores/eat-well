@@ -64,7 +64,11 @@ export function LoginScreen({ onContinueAsGuest }: LoginScreenProps) {
       >
         {/* Subtle ambient emblem behind heading (Bitalyze login reference) */}
         <div className="pointer-events-none absolute left-1/2 top-[44%] -translate-x-1/2 -translate-y-1/2 opacity-25 blur-[2px]">
-          <img src="/icon.svg" alt="" className="h-28 w-28" />
+          <img
+            src="/icon-512.png"
+            alt="Eat Well"
+            className="h-28 w-28 rounded-[26px] shadow-2xl"
+          />
         </div>
 
         <div className="relative z-10 w-full space-y-6">
