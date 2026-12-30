@@ -29,6 +29,7 @@ import {
 } from "@/lib/nutrition-engine";
 import type { User } from "firebase/auth";
 import { ConcentricRing } from "./ConcentricRing";
+import { SegmentedControl } from "./SegmentedControl";
 import { FoodEntry, MealSlot } from "@/types/nutrition";
 
 interface TodayViewProps {
@@ -559,86 +560,124 @@ export function TodayView({
       </section>
 
       {/* Active Gym Schedule Banner */}
-      <section className="bitalyze-card relative overflow-hidden px-3.5 py-2.5">
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="flex items-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => toggleWorkoutCompleted(selectedDate)}
-              className={`flex h-9 w-9 items-center justify-center rounded-xl border transition-colors ${
-                log.workoutCompleted
-                  ? "border-[#22C58B]/50 bg-[#22C58B]/20 text-[#34D399]"
-                  : "border-white/10 bg-white/[0.04] text-[#9EA8A2]"
-              }`}
-              title="Toggle workout completed"
-            >
-              {log.workoutCompleted ? (
-                <Check className="h-4 w-4" />
-              ) : (
-                <Dumbbell className="h-4 w-4" />
-              )}
-            </button>
-            <h2 className="text-sm font-bold text-white leading-tight">
-              {log.isRestDay
-                ? "Rest & Recovery Day"
-                : `Gym at ${formatTime12h(log.gymTime || "18:00")}`}
-            </h2>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              disabled={switchingId !== null}
-              onClick={handleToggleRestDay}
-              className={`flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
-                log.isRestDay
-                  ? "bg-white text-[#0A0C0B]"
-                  : "border border-white/15 bg-white/5 text-white hover:bg-white/10"
-              }`}
-            >
-              {switchingId === "__rest__" && (
-                <Loader2 className="h-3 w-3 animate-spin" />
-              )}
-              Rest
-            </button>
-            <button
-              type="button"
-              onClick={onOpenScheduleSheet}
-              className="rounded-full border border-white/15 bg-white/5 px-3 py-1 text-xs font-semibold text-white hover:bg-white/10"
-            >
-              Custom
-            </button>
-          </div>
-        </div>
-
-        {/* One-Tap Schedule Switcher Pills (only shown when user has saved presets) */}
-        {presets.length > 0 && (
-          <div className="mt-2.5 flex gap-1.5 overflow-x-auto no-scrollbar">
-            {presets.map((preset) => {
-              const isActive = log.activePresetId === preset.id;
-              const isLoading = switchingId === preset.id;
-              return (
+      {(() => {
+        const gymPresets = presets.filter((p) => !p.isRestDay);
+        const matchesPreset =
+          !log.isRestDay &&
+          gymPresets.some(
+            (p) => log.activePresetId === p.id || p.gymTime === log.gymTime
+          );
+        return (
+          <section className="bitalyze-card relative overflow-hidden p-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
                 <button
-                  key={preset.id}
                   type="button"
-                  disabled={switchingId !== null}
-                  onClick={() => handleQuickPresetSwitch(preset.id)}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-all ${
-                    isActive
-                      ? "bg-white text-[#0A0C0B]"
-                      : "border border-white/10 bg-[#0D100E] text-[#B0BAB4] hover:border-white/25"
+                  onClick={() => toggleWorkoutCompleted(selectedDate)}
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95 ${
+                    log.workoutCompleted
+                      ? "border-[#22C58B]/50 bg-[#22C58B]/20 text-[#34D399]"
+                      : "border-white/10 bg-white/[0.04] text-[#9EA8A2] hover:border-white/20 hover:text-white"
                   }`}
+                  title="Toggle workout completed"
+                  aria-label="Toggle workout completed"
                 >
-                  {isLoading && <Loader2 className="h-3 w-3 animate-spin" />}
-                  {preset.isRestDay
-                    ? "Rest Day"
-                    : formatTime12h(preset.gymTime || "18:00")}
+                  {log.workoutCompleted ? (
+                    <Check className="h-4 w-4" />
+                  ) : (
+                    <Dumbbell className="h-4 w-4" />
+                  )}
                 </button>
-              );
-            })}
-          </div>
-        )}
-      </section>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="truncate text-[15px] font-bold text-white leading-tight">
+                      {log.isRestDay
+                        ? "Rest & Recovery"
+                        : `Gym · ${formatTime12h(log.gymTime || "18:00")}`}
+                    </h2>
+                    {switchingId === "__rest__" && (
+                      <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-[#8F9993]" />
+                    )}
+                  </div>
+                  <p
+                    className={`mt-0.5 truncate text-[11px] font-medium ${
+                      log.workoutCompleted
+                        ? "text-[#34D399]"
+                        : "text-[#7F8B84]"
+                    }`}
+                  >
+                    {log.workoutCompleted
+                      ? "Workout completed"
+                      : log.isRestDay
+                      ? "Recovery day macros"
+                      : "Tap icon when done"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="w-[104px] shrink-0">
+                <SegmentedControl
+                  size="xs"
+                  value={log.isRestDay ? "rest" : "gym"}
+                  onChange={(mode) => {
+                    if (switchingId !== null) return;
+                    const wantRest = mode === "rest";
+                    if (wantRest !== log.isRestDay) {
+                      handleToggleRestDay();
+                    }
+                  }}
+                  className="rounded-xl bg-[#0D100E]"
+                  pillClassName="rounded-[9px]"
+                  options={[
+                    { id: "gym", label: "Gym" },
+                    { id: "rest", label: "Rest" },
+                  ]}
+                />
+              </div>
+            </div>
+
+            {/* Unified Quick Gym Time Rail + Custom */}
+            <div className="mt-3 flex items-center gap-1.5 overflow-x-auto border-t border-white/[0.06] pt-2.5 no-scrollbar">
+              {gymPresets.map((preset) => {
+                const isActive =
+                  !log.isRestDay &&
+                  (log.activePresetId === preset.id ||
+                    preset.gymTime === log.gymTime);
+                const isLoading = switchingId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    disabled={switchingId !== null}
+                    onClick={() => handleQuickPresetSwitch(preset.id)}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold tabular-nums transition-all active:scale-[0.97] ${
+                      isActive
+                        ? "bg-white text-[#0A0C0B] shadow-sm"
+                        : "border border-white/[0.08] bg-[#0D100E] text-[#A4AEA8] hover:border-white/20 hover:text-white"
+                    }`}
+                  >
+                    {isLoading && <Loader2 className="h-3 w-3 animate-spin" />}
+                    {formatTime12h(preset.gymTime || "18:00")}
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={onOpenScheduleSheet}
+                className={`flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold transition-all active:scale-[0.97] ${
+                  !log.isRestDay && !matchesPreset
+                    ? "border border-white/25 bg-white/12 text-white"
+                    : "border border-dashed border-white/15 bg-transparent text-[#8F9993] hover:border-white/30 hover:text-white"
+                }`}
+              >
+                <Clock className="h-3 w-3" />
+                Custom
+              </button>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Swipeable Eating Schedule Carousel */}
       <section className="space-y-2.5">
