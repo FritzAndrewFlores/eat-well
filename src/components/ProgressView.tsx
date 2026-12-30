@@ -12,10 +12,13 @@ import { ConcentricRing } from "./ConcentricRing";
 
 type CalendarMetric = "calories" | "protein" | "carbs" | "fat";
 
-function formatLoggedClock(iso?: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
+function formatLoggedClock(raw?: string): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  if (/^\d{1,2}:\d{2}\s*(?:AM|PM)$/i.test(trimmed)) return trimmed;
+  if (/^\d{1,2}:\d{2}$/.test(trimmed)) return formatTime12h(trimmed);
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return trimmed;
   return d.toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",

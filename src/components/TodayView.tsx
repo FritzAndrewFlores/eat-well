@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
   Check,
@@ -44,10 +44,13 @@ interface TodayViewProps {
   onNotify: (message: string, onUndo?: () => void) => void;
 }
 
-function formatLoggedClock(iso?: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
+function formatLoggedClock(raw?: string): string {
+  if (!raw) return "";
+  const trimmed = raw.trim();
+  if (/^\d{1,2}:\d{2}\s*(?:AM|PM)$/i.test(trimmed)) return trimmed;
+  if (/^\d{1,2}:\d{2}$/.test(trimmed)) return formatTime12h(trimmed);
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return trimmed;
   return d.toLocaleTimeString(undefined, {
     hour: "numeric",
     minute: "2-digit",
@@ -84,6 +87,14 @@ export function TodayView({
 
   const [switchingId, setSwitchingId] = useState<string | null>(null);
   const [fastElapsed, setFastElapsed] = useState("0h 00m");
+  const [activeSlotIdx, setActiveSlotIdx] = useState(0);
+  const [swipeOffset, setSwipeOffset] = useState(0);
+  const [swiping, setSwiping] = useState(false);
+
+  const swipeStartXRef = useRef<number | null>(null);
+  const swipeStartYRef = useRef<number | null>(null);
+  const swipeStartTimeRef = useRef<number>(0);
+  const swipeAxisRef = useRef<"x" | "y" | null>(null);
 
   const todayKey = getTodayKey();
   const log =
@@ -246,13 +257,101 @@ export function TodayView({
   const waterPct = Math.min(100, Math.round((log.waterMl / profile.waterGoalMl) * 100));
   const goalMeta = GOAL_META[profile.goal];
 
-  // Build timeline items inserting the Gym anchor marker at the right chronological spot
-  const gymMinutes = !log.isRestDay && log.gymTime ? timeToMinutes(log.gymTime) : null;
-  let gymInserted = false;
-  const upNextSlotId =
-    selectedDate === todayKey
-      ? findUpNextSlotId(log.slots, log.entries)
-      : undefined;
+  const orderedSlots = useMemo(
+    () =>
+      [...log.slots].sort(
+        (a, b) => timeToMinutes(a.time) - timeToMinutes(b.time)
+      ),
+    [log.slots]
+  );
+
+  // Input-driven Up Next: always earliest unlogged window (even in evening if Breakfast is unlogged)
+  const upNextSlotId = useMemo(
+    () => findUpNextSlotId(orderedSlots, log.entries),
+    [orderedSlots, log.entries]
+  );
+
+  // Auto-focus carousel onto the Up Next slot whenever date, schedule, or logged progress advances it
+  useEffect(() => {
+    if (!upNextSlotId || orderedSlots.length === 0) return;
+    const idx = orderedSlots.findIndex((s) => s.id === upNextSlotId);
+    if (idx !== -1) {
+      setActiveSlotIdx(idx);
+    }
+  }, [upNextSlotId, selectedDate, orderedSlots.length]);
+
+  const safeSlotIdx = Math.min(
+    Math.max(0, activeSlotIdx),
+    Math.max(0, orderedSlots.length - 1)
+  );
+
+  const handleScheduleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length !== 1) return;
+    swipeStartXRef.current = e.touches[0].clientX;
+    swipeStartYRef.current = e.touches[0].clientY;
+    swipeStartTimeRef.current = Date.now();
+    swipeAxisRef.current = null;
+    setSwipeOffset(0);
+  };
+
+  const handleScheduleTouchMove = (e: React.TouchEvent) => {
+    if (
+      swipeStartXRef.current === null ||
+      swipeStartYRef.current === null ||
+      e.touches.length !== 1
+    ) {
+      return;
+    }
+    const dx = e.touches[0].clientX - swipeStartXRef.current;
+    const dy = e.touches[0].clientY - swipeStartYRef.current;
+
+    if (swipeAxisRef.current === null) {
+      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) + 4) {
+        swipeAxisRef.current = "x";
+        setSwiping(true);
+      } else if (Math.abs(dy) > 8) {
+        swipeAxisRef.current = "y";
+        return;
+      } else {
+        return;
+      }
+    }
+
+    if (swipeAxisRef.current !== "x") return;
+
+    // Gentle rubber-band resistance at first and last card
+    const atStart = safeSlotIdx === 0 && dx > 0;
+    const atEnd = safeSlotIdx === orderedSlots.length - 1 && dx < 0;
+    const resisted = atStart || atEnd ? dx * 0.26 : dx;
+    setSwipeOffset(resisted);
+  };
+
+  const handleScheduleTouchEnd = () => {
+    if (swipeAxisRef.current !== "x") {
+      swipeStartXRef.current = null;
+      swipeStartYRef.current = null;
+      swipeAxisRef.current = null;
+      return;
+    }
+
+    const elapsed = Math.max(1, Date.now() - swipeStartTimeRef.current);
+    const velocity = Math.abs(swipeOffset) / elapsed;
+    const shouldMove = Math.abs(swipeOffset) > 45 || (Math.abs(swipeOffset) > 18 && velocity > 0.35);
+
+    if (shouldMove) {
+      if (swipeOffset < 0 && safeSlotIdx < orderedSlots.length - 1) {
+        setActiveSlotIdx(safeSlotIdx + 1);
+      } else if (swipeOffset > 0 && safeSlotIdx > 0) {
+        setActiveSlotIdx(safeSlotIdx - 1);
+      }
+    }
+
+    setSwiping(false);
+    setSwipeOffset(0);
+    swipeStartXRef.current = null;
+    swipeStartYRef.current = null;
+    swipeAxisRef.current = null;
+  };
 
   return (
     <div className="space-y-5 pb-32">
@@ -524,100 +623,170 @@ export function TodayView({
         )}
       </section>
 
-      {/* Scheduled Meal Timeline */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between">
+      {/* Swipeable Eating Schedule Carousel */}
+      <section className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-white">Eating Schedule</h2>
+          {orderedSlots.length > 1 && (
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={safeSlotIdx === 0}
+                onClick={() => setActiveSlotIdx((i) => Math.max(0, i - 1))}
+                aria-label="Previous eating window"
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-[#141715] text-[#B0BAB4] transition hover:text-white disabled:opacity-30"
+              >
+                <ChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="px-1.5 text-[11px] font-semibold text-[#8F9993] tabular-nums">
+                {safeSlotIdx + 1} / {orderedSlots.length}
+              </span>
+              <button
+                type="button"
+                disabled={safeSlotIdx >= orderedSlots.length - 1}
+                onClick={() =>
+                  setActiveSlotIdx((i) =>
+                    Math.min(orderedSlots.length - 1, i + 1)
+                  )
+                }
+                aria-label="Next eating window"
+                className="flex h-7 w-7 items-center justify-center rounded-full border border-white/10 bg-[#141715] text-[#B0BAB4] transition hover:text-white disabled:opacity-30"
+              >
+                <ChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
         </div>
 
-        <div className="space-y-2.5">
-          {log.slots.map((slot) => {
-            const slotEntries = log.entries.filter((e) => e.slotId === slot.id);
-            const slotConsumed = slotEntries.reduce(
-              (acc, e) => ({
-                calories: acc.calories + e.calories,
-                protein: acc.protein + e.protein,
-                carbs: acc.carbs + e.carbs,
-                fat: acc.fat + e.fat,
-                fiber: acc.fiber + e.fiber,
-              }),
-              { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }
-            );
-            const pPct = Math.min(
-              100,
-              Math.round(
-                (slotConsumed.protein / Math.max(1, slot.target.protein)) * 100
-              )
-            );
-            const cPct = Math.min(
-              100,
-              Math.round(
-                (slotConsumed.carbs / Math.max(1, slot.target.carbs)) * 100
-              )
-            );
-            const fPct = Math.min(
-              100,
-              Math.round(
-                (slotConsumed.fat / Math.max(1, slot.target.fat)) * 100
-              )
-            );
-            const fibPct = Math.min(
-              100,
-              Math.round(
-                (slotConsumed.fiber / Math.max(1, slot.target.fiber || 5)) * 100
-              )
-            );
-            const isPeri =
-              slot.role === "pre_workout" || slot.role === "post_workout";
-
-            const slotMin = timeToMinutes(slot.time);
-            const shouldRenderGymBefore =
-              gymMinutes !== null && !gymInserted && slotMin > gymMinutes;
-            if (shouldRenderGymBefore) {
-              gymInserted = true;
-            }
-
-            return (
-              <div key={slot.id} className="space-y-2.5">
-                {shouldRenderGymBefore && (
-                  <div className="flex items-center gap-3 px-2 py-0.5">
-                    <div className="h-[1px] flex-1 bg-white/10" />
-                    <div className="flex items-center gap-1.5 rounded-full border border-white/12 bg-[#161917] px-3 py-1 text-[11px] font-semibold text-[#D7DFDA]">
-                      <Dumbbell className="h-3.5 w-3.5 text-white" />
-                      <span>
-                        Gym Session · {formatTime12h(log.gymTime || "18:00")}
-                      </span>
-                    </div>
-                    <div className="h-[1px] flex-1 bg-white/10" />
-                  </div>
-                )}
-
-                <div
-                  className={`bitalyze-card px-3.5 py-2.5 transition-colors ${
-                    upNextSlotId === slot.id ? "border-white/25" : ""
+        {/* Tappable Window Pills */}
+        {orderedSlots.length > 1 && (
+          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {orderedSlots.map((s, idx) => {
+              const isSelected = idx === safeSlotIdx;
+              const isLogged = log.entries.some((e) => e.slotId === s.id);
+              const isUpNext = upNextSlotId === s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setActiveSlotIdx(idx)}
+                  className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
+                    isSelected
+                      ? "bg-white text-[#0A0C0B]"
+                      : "border border-white/10 bg-[#141715] text-[#9EA8A2] hover:border-white/20 hover:text-white"
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="shrink-0 rounded-lg bg-white/8 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
-                        {formatTime12h(slot.time)}
-                      </span>
-                      <h3 className="truncate text-sm font-bold text-white">
-                        {slot.label}
-                      </h3>
-                      {upNextSlotId === slot.id ? (
-                        <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#0A0C0B]">
-                          Up Next
-                        </span>
-                      ) : isPeri ? (
-                        <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-[#9EA8A2]">
-                          {slot.role === "pre_workout" ? "Fuel" : "Recovery"}
-                        </span>
-                      ) : null}
-                    </div>
+                  {isLogged && (
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        isSelected ? "bg-[#0A0C0B]" : "bg-[#34C77B]"
+                      }`}
+                    />
+                  )}
+                  <span>{s.label}</span>
+                  {isUpNext && !isLogged && (
+                    <span
+                      className={`text-[9px] font-bold uppercase tracking-wider ${
+                        isSelected ? "text-[#0A0C0B]/70" : "text-white/70"
+                      }`}
+                    >
+                      · Next
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
-                    <p className="shrink-0 text-xs font-bold text-white tabular-nums">
-                      {slotConsumed.calories}
+        {/* Horizontal Bouncy Swipe Track */}
+        <div
+          className="overflow-hidden -mx-1 px-1"
+          onTouchStart={handleScheduleTouchStart}
+          onTouchMove={handleScheduleTouchMove}
+          onTouchEnd={handleScheduleTouchEnd}
+          onTouchCancel={handleScheduleTouchEnd}
+        >
+          <div
+            className="flex items-start"
+            style={{
+              transform: `translate3d(calc(${-safeSlotIdx * 100}% + ${swipeOffset}px), 0, 0)`,
+              transition: swiping
+                ? "none"
+                : "transform 360ms cubic-bezier(0.28, 1.28, 0.56, 1)",
+              willChange: "transform",
+            }}
+          >
+            {orderedSlots.map((slot) => {
+              const slotEntries = log.entries.filter(
+                (e) => e.slotId === slot.id
+              );
+              const slotConsumed = slotEntries.reduce(
+                (acc, e) => ({
+                  calories: acc.calories + e.calories,
+                  protein: acc.protein + e.protein,
+                  carbs: acc.carbs + e.carbs,
+                  fat: acc.fat + e.fat,
+                  fiber: acc.fiber + e.fiber,
+                }),
+                { calories: 0, protein: 0, carbs: 0, fat: 0, fiber: 0 }
+              );
+              const pPct = Math.min(
+                100,
+                Math.round(
+                  (slotConsumed.protein / Math.max(1, slot.target.protein)) * 100
+                )
+              );
+              const cPct = Math.min(
+                100,
+                Math.round(
+                  (slotConsumed.carbs / Math.max(1, slot.target.carbs)) * 100
+                )
+              );
+              const fPct = Math.min(
+                100,
+                Math.round(
+                  (slotConsumed.fat / Math.max(1, slot.target.fat)) * 100
+                )
+              );
+              const fibPct = Math.min(
+                100,
+                Math.round(
+                  (slotConsumed.fiber / Math.max(1, slot.target.fiber || 5)) *
+                    100
+                )
+              );
+              const isPeri =
+                slot.role === "pre_workout" || slot.role === "post_workout";
+
+              return (
+                <div key={slot.id} className="w-full shrink-0 px-0.5">
+                  <div
+                    className={`bitalyze-card px-3.5 py-3 transition-colors ${
+                      upNextSlotId === slot.id ? "border-white/25" : ""
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="shrink-0 rounded-lg bg-white/8 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
+                          {formatTime12h(slot.time)}
+                        </span>
+                        <h3 className="truncate text-sm font-bold text-white">
+                          {slot.label}
+                        </h3>
+                        {upNextSlotId === slot.id ? (
+                          <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#0A0C0B]">
+                            Up Next
+                          </span>
+                        ) : isPeri ? (
+                          <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-[#9EA8A2]">
+                            {slot.role === "pre_workout" ? "Fuel" : "Recovery"}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <p className="shrink-0 text-xs font-bold text-white tabular-nums">
+                        {slotConsumed.calories}
                       <span className="font-normal text-[#6D7771]">
                         {" "}
                         / {slot.target.calories} kcal
@@ -818,9 +987,29 @@ export function TodayView({
                   </div>
                 </div>
               </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
+
+        {/* Carousel Dot Indicators */}
+        {orderedSlots.length > 1 && (
+          <div className="flex items-center justify-center gap-1.5 pt-0.5">
+            {orderedSlots.map((s, idx) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setActiveSlotIdx(idx)}
+                aria-label={`View ${s.label}`}
+                className={`h-1.5 rounded-full transition-all duration-300 ${
+                  idx === safeSlotIdx
+                    ? "w-5 bg-white"
+                    : "w-1.5 bg-white/20 hover:bg-white/40"
+                }`}
+              />
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Hydration & Fast Wave Cards */}

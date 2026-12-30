@@ -808,37 +808,23 @@ export function buildDefaultPresets(
 }
 
 /**
- * Finds the most relevant "Up Next" eating window based on the current local clock:
- * - Prefers the earliest unlogged window whose time is within the last 60 min or upcoming.
- * - Falls back to the first unlogged window, or the window closest to now if all are logged.
+ * Input-driven "Up Next" slot selector:
+ * Always prioritizes the earliest unlogged eating window in chronological order
+ * (e.g., even if it's evening, an unlogged Breakfast stays Up Next until logged).
+ * Falls back to the last window if all windows are logged.
  */
 export function findUpNextSlotId(
   slots: MealSlot[],
-  entries: FoodEntry[],
-  nowMinutes?: number
+  entries: FoodEntry[]
 ): string | undefined {
   if (slots.length === 0) return undefined;
-  const now =
-    nowMinutes ??
-    (() => {
-      const d = new Date();
-      return d.getHours() * 60 + d.getMinutes();
-    })();
 
+  const sorted = [...slots].sort(
+    (a, b) => timeToMinutes(a.time) - timeToMinutes(b.time)
+  );
   const loggedSlotIds = new Set(entries.map((e) => e.slotId));
-  const unlogged = slots.filter((s) => !loggedSlotIds.has(s.id));
+  const firstUnlogged = sorted.find((s) => !loggedSlotIds.has(s.id));
+  if (firstUnlogged) return firstUnlogged.id;
 
-  if (unlogged.length > 0) {
-    const activeOrUpcoming = unlogged.find(
-      (s) => timeToMinutes(s.time) >= now - 60
-    );
-    return (activeOrUpcoming || unlogged[0]).id;
-  }
-
-  // All windows have entries: pick the one closest to current time
-  return [...slots].sort(
-    (a, b) =>
-      Math.abs(timeToMinutes(a.time) - now) -
-      Math.abs(timeToMinutes(b.time) - now)
-  )[0]?.id;
+  return sorted[sorted.length - 1].id;
 }
