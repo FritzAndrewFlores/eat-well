@@ -287,4 +287,21 @@ test("parseGeminiMealText parses Quick-Log URLs, compact lines, and Gemini table
   const fromPipe = parseGeminiMealText("Chicken Adobo | 42P 49C 14F 1Fib");
   assert.equal(fromPipe?.name, "Chicken Adobo");
   assert.equal(fromPipe?.calories, 42 * 4 + 49 * 4 + 14 * 9);
+
+  // LaTeX \times Atwater formula
+  const fromLatex = parseGeminiMealText(
+    "Breakdown for **Pork Sinigang**:\nEstimated Atwater Calories: 620 kcal ($4 \\times 45 + 4 \\times 55 + 9 \\times 24$)"
+  );
+  assert.equal(fromLatex?.name, "Pork Sinigang");
+  assert.equal(fromLatex?.protein, 45);
+  assert.equal(fromLatex?.carbs, 55);
+  assert.equal(fromLatex?.fat, 24);
+
+  // Reversed macro labels ("61g protein")
+  const fromReversed = parseGeminiMealText(
+    "Tapsilog Plate\n38g protein, 52g carbs, 18g fat, 2g fiber"
+  );
+  assert.equal(fromReversed?.name, "Tapsilog Plate");
+  assert.equal(fromReversed?.protein, 38);
+  assert.equal(fromReversed?.fiber, 2);
 });

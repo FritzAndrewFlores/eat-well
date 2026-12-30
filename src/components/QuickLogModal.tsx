@@ -20,6 +20,18 @@ export interface QuickLogPayload {
 }
 
 const STORAGE_KEY = "eatwell_pending_quicklog";
+const RAW_SHARE_KEY = "eatwell_pending_raw_share";
+
+export interface RawSharePayload {
+  title?: string;
+  text?: string;
+  url?: string;
+}
+
+export interface QuickLogConsumeResult {
+  payload: QuickLogPayload | null;
+  rawShare: RawSharePayload | null;
+}
 
 function clampNum(raw: string | null, max = 5000): number {
   if (!raw) return 0;
@@ -28,17 +40,12 @@ function clampNum(raw: string | null, max = 5000): number {
   return Math.min(max, Math.round(n));
 }
 
-export interface QuickLogConsumeResult {
-  payload: QuickLogPayload | null;
-  unparsedShareNotice?: string;
-}
-
 /**
  * Reads `?quicklog=1&...` or Android Share Target (`share_title`, `share_text`, `share_url`)
  * from the URL (or sessionStorage if preserved across login/sync) and cleans the URL bar.
  */
 export function consumePendingQuickLog(): QuickLogConsumeResult {
-  if (typeof window === "undefined") return { payload: null };
+  if (typeof window === "undefined") return { payload: null, rawShare: null };
 
   const params = new URLSearchParams(window.location.search);
   const isQuickLog =
@@ -46,14 +53,13 @@ export function consumePendingQuickLog(): QuickLogConsumeResult {
     params.get("quicklog") === "true" ||
     params.get("log") === "1";
 
-  const shareText = params.get("share_text") || "";
-  const shareUrl = params.get("share_url") || "";
-  const shareTitle = params.get("share_title") || "";
+  const shareText = params.get("share_text") || params.get("text") || "";
+  const shareUrl = params.get("share_url") || params.get("url") || "";
+  const shareTitle = params.get("share_title") || params.get("title") || "";
   const isAndroidShare = Boolean(shareText || shareUrl || shareTitle);
 
   if (isQuickLog || isAndroidShare) {
     let payload: QuickLogPayload | null = null;
-    let unparsedShareNotice: string | undefined;
 
     if (isQuickLog) {
       const name = (params.get("name") || "Logged Meal").trim().slice(0, 80);
@@ -76,13 +82,6 @@ export function consumePendingQuickLog(): QuickLogConsumeResult {
         .filter(Boolean)
         .join("\n");
       payload = parseGeminiMealText(combined, shareTitle || undefined);
-      if (!payload) {
-        const isGeminiShareUrl =
-          /g\.co\/gemini\/share|gemini\.google\.com\/share/i.test(combined);
-        unparsedShareNotice = isGeminiShareUrl
-          ? "Gemini shared a link instead of text — tap Copy in Gemini, then Paste from Gemini."
-          : "No macros found in shared text — tap Copy in Gemini, then Paste from Gemini.";
-      }
     }
 
     // Clean query params immediately so a refresh won't re-trigger the sheet
@@ -91,31 +90,54 @@ export function consumePendingQuickLog(): QuickLogConsumeResult {
     if (payload) {
       try {
         window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        window.sessionStorage.removeItem(RAW_SHARE_KEY);
       } catch {
         // Ignore storage quota errors
       }
-      return { payload };
+      return { payload, rawShare: null };
     }
 
-    return { payload: null, unparsedShareNotice };
+    // Save raw share so page.tsx can resolve share links / freeform text via /api/ai/resolve-share
+    const rawShare: RawSharePayload = {
+      title: shareTitle || undefined,
+      text: shareText || undefined,
+      url: shareUrl || undefined,
+    };
+    try {
+      window.sessionStorage.setItem(RAW_SHARE_KEY, JSON.stringify(rawShare));
+    } catch {
+      // Ignore
+    }
+    return { payload: null, rawShare };
   }
 
   try {
     const saved = window.sessionStorage.getItem(STORAGE_KEY);
     if (saved) {
-      return { payload: JSON.parse(saved) as QuickLogPayload };
+      return {
+        payload: JSON.parse(saved) as QuickLogPayload,
+        rawShare: null,
+      };
+    }
+    const savedRaw = window.sessionStorage.getItem(RAW_SHARE_KEY);
+    if (savedRaw) {
+      return {
+        payload: null,
+        rawShare: JSON.parse(savedRaw) as RawSharePayload,
+      };
     }
   } catch {
     // Ignore parse errors
   }
 
-  return { payload: null };
+  return { payload: null, rawShare: null };
 }
 
 export function clearPendingQuickLog(): void {
   if (typeof window === "undefined") return;
   try {
     window.sessionStorage.removeItem(STORAGE_KEY);
+    window.sessionStorage.removeItem(RAW_SHARE_KEY);
   } catch {
     // Ignore
   }

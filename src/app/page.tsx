@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppTab, FoodEntry, MealSlot } from "@/types/nutrition";
 import { getTodayKey } from "@/lib/nutrition-engine";
+import { buildAiHeaders } from "@/lib/api-client";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import { useFirebaseSync } from "@/hooks/useFirebaseSync";
 import { LoginScreen } from "@/components/LoginScreen";
@@ -18,9 +19,11 @@ import { CoachGoalModal } from "@/components/CoachGoalModal";
 import { SlotSuggestionModal } from "@/components/SlotSuggestionModal";
 import { CustomScheduleSheet } from "@/components/CustomScheduleSheet";
 import {
+  clearPendingQuickLog,
   consumePendingQuickLog,
   QuickLogModal,
   QuickLogPayload,
+  RawSharePayload,
 } from "@/components/QuickLogModal";
 import { ToastBanner, ToastData } from "@/components/ToastBanner";
 
@@ -39,11 +42,14 @@ export default function HomePage() {
   const [suggestionSlot, setSuggestionSlot] = useState<MealSlot | null>(null);
   const [quickLogPayload, setQuickLogPayload] =
     useState<QuickLogPayload | null>(null);
+  const [pendingRawShare, setPendingRawShare] =
+    useState<RawSharePayload | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
 
   const {
     profile,
     dailyLogs,
+    geminiApiKey,
     getOrCreateDailyLog,
     addFoodEntry,
     updateFoodEntry,
@@ -54,15 +60,63 @@ export default function HomePage() {
 
   useEffect(() => {
     setHydrated(true);
-    const { payload, unparsedShareNotice } = consumePendingQuickLog();
+    const { payload, rawShare } = consumePendingQuickLog();
     if (payload) {
       setQuickLogPayload(payload);
       setSelectedDate(getTodayKey());
       setActiveTab("today");
-    } else if (unparsedShareNotice) {
-      setToast({ id: Date.now(), message: unparsedShareNotice });
+    } else if (rawShare) {
+      setPendingRawShare(rawShare);
+      setSelectedDate(getTodayKey());
+      setActiveTab("today");
     }
   }, []);
+
+  // Resolve any unparsed Android share (e.g. Gemini share URL or freeform text) once auth is ready
+  useEffect(() => {
+    if (!hydrated || !authReady || syncing || !pendingRawShare) return;
+    if (!user && !guestMode) return;
+
+    let cancelled = false;
+    const raw = pendingRawShare;
+    setPendingRawShare(null);
+    clearPendingQuickLog();
+    setToast({ id: Date.now(), message: "Importing shared meal from Gemini..." });
+
+    (async () => {
+      try {
+        const res = await fetch("/api/ai/resolve-share", {
+          method: "POST",
+          headers: await buildAiHeaders(geminiApiKey),
+          body: JSON.stringify(raw),
+        });
+        const data = await res.json();
+        if (cancelled) return;
+        if (res.ok && data.meal) {
+          setToast(null);
+          setQuickLogPayload(data.meal as QuickLogPayload);
+        } else {
+          setToast({
+            id: Date.now(),
+            message:
+              data.error ||
+              "Tap Copy on Gemini's reply, then tap Paste from Gemini.",
+          });
+        }
+      } catch {
+        if (!cancelled) {
+          setToast({
+            id: Date.now(),
+            message: "Tap Copy on Gemini's reply, then tap Paste from Gemini.",
+          });
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrated, authReady, syncing, user, guestMode, pendingRawShare, geminiApiKey]);
 
   const showToast = useCallback((message: string, onUndo?: () => void) => {
     setToast({ id: Date.now(), message, onUndo });

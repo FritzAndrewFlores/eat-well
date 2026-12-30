@@ -51,13 +51,15 @@ function extractNameFromProse(text: string, fallback?: string): string {
   const boldMatch = text.match(/\*\*([^*\n]{2,60})\*\*/);
   if (
     boldMatch &&
-    !/^(total|item|protein|carbs|fat|fiber|estimated)/i.test(boldMatch[1].trim())
+    !/^(total|item|protein|carbs|fat|fiber|estimated|calories)/i.test(
+      boldMatch[1].trim()
+    )
   ) {
     return boldMatch[1].trim();
   }
   // 2. "breakdown for the <Meal Name>"
   const forMatch = text.match(
-    /(?:breakdown|macros|nutrition)\s+for\s+(?:the\s+)?([^(\n:]{2,55})/i
+    /(?:breakdown|macros|nutrition|estimate)\s+for\s+(?:the\s+|a\s+|an\s+)?([^(\n:]{2,55})/i
   );
   if (forMatch) return forMatch[1].trim();
 
@@ -67,26 +69,45 @@ function extractNameFromProse(text: string, fallback?: string): string {
     return pipeMatch[1].trim();
   }
 
+  // 4. First short non-header line if clean
+  const firstLine = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .find(
+      (l) =>
+        l.length >= 3 &&
+        l.length <= 55 &&
+        !/^https?:\/\//i.test(l) &&
+        !/^(here is|item\b|total\b|protein\b|estimated\b)/i.test(l)
+    );
+  if (firstLine && !/\d+\s*g\b/i.test(firstLine)) {
+    return firstLine;
+  }
+
   return fallback?.trim() || "Gemini Meal";
 }
 
 /**
  * Parses a meal shared or pasted from Gemini (zero API calls):
  * 1. Eat Well Quick-Log URL (`?quicklog=1&name=...&p=...&c=...&f=...&fib=...`)
- * 2. Compact line (`Double Cheeseburger | 61P 44C 65F 4Fib`)
- * 3. Gemini Markdown or multi-line plain-text Total row (`Total 380 g 61 g 44 g 65 g 4 g`)
- * 4. Gemini Atwater formula (`4 × 61 + 4 × 44 + 9 × 65` or `4*61 + 4*44 + 9*65`)
- * 5. Labeled macro fields (`Protein: 61g`, `Carbs: 44g`, `Fat: 65g`, `Fiber: 4g`)
+ * 2. Compact shorthand (`Double Cheeseburger | 61P 44C 65F 4Fib`)
+ * 3. Gemini Markdown or Android-flattened Total row (with or without 'g' units)
+ * 4. Gemini Atwater formula including LaTeX `\times` (`4 × 61 + 4 × 44 + 9 × 65` or `4 \times 61 + ...`)
+ * 5. Forward or reversed macro labels (`Protein: 61g` OR `61g Protein`)
  */
 export function parseGeminiMealText(
   rawText: string,
   fallbackTitle?: string
 ): ParsedGeminiMeal | null {
-  const text = rawText.trim();
+  // Normalize non-breaking spaces and HTML multiplication entities
+  const text = rawText
+    .replace(/\u00a0/g, " ")
+    .replace(/&times;/gi, "×")
+    .trim();
   if (!text) return null;
 
   // 1. Check for embedded or standalone Quick-Log URL
-  const urlMatches = text.match(/https?:\/\/[^\s)>"']+/gi) || [];
+  const urlMatches = text.match(/https?:\/\/[^\s)>"'\]]+/gi) || [];
   for (const rawUrl of urlMatches) {
     try {
       const parsedUrl = new URL(rawUrl);
@@ -127,14 +148,21 @@ export function parseGeminiMealText(
     if (res) return res;
   }
 
-  // 3. Gemini table "Total" row (single-line OR multi-line when Android flattens tables!)
+  // 3. Gemini table "Total" row (single-line or multi-line, with or without 'g')
   const totalBlockMatch = text.match(
-    /(?:^|\n)\s*\|?\s*\*{0,2}Total\*{0,2}\b([\s\S]{0,160})/i
+    /(?:^|\n|\|)\s*\*{0,2}Total\*{0,2}\b([\s\S]{0,220})/i
   );
   if (totalBlockMatch) {
-    const nums = [...totalBlockMatch[1].matchAll(/(\d+(?:\.\d+)?)\s*g\b/gi)].map(
-      (m) => Number(m[1])
+    // Stop at blank line or "Estimated" footer line so we don't bleed into the Atwater equation
+    const block = totalBlockMatch[1].split(/\n\s*\n|Estimated\b/i)[0];
+    const numsWithG = [...block.matchAll(/(\d+(?:\.\d+)?)\s*g\b/gi)].map((m) =>
+      Number(m[1])
     );
+    const nums =
+      numsWithG.length >= 4
+        ? numsWithG
+        : [...block.matchAll(/\b(\d+(?:\.\d+)?)\b/g)].map((m) => Number(m[1]));
+
     if (nums.length >= 5) {
       const res = buildResult(
         extractNameFromProse(text, fallbackTitle),
@@ -155,14 +183,26 @@ export function parseGeminiMealText(
       );
       if (res) return res;
     }
+    if (nums.length === 3) {
+      const res = buildResult(
+        extractNameFromProse(text, fallbackTitle),
+        nums[0],
+        nums[1],
+        nums[2],
+        0
+      );
+      if (res) return res;
+    }
   }
 
-  // 4. Gemini Atwater formula: "(4 × 61 + 4 × 44 + 9 × 65)" or "(4*61 + 4*44 + 9*65)"
+  // 4. Gemini Atwater formula (Unicode ×, *, x, or LaTeX \times / \cdot)
   const atwaterMatch = text.match(
-    /4\s*[×x*]\s*(\d+(?:\.\d+)?)\s*\+\s*4\s*[×x*]\s*(\d+(?:\.\d+)?)\s*\+\s*9\s*[×x*]\s*(\d+(?:\.\d+)?)/i
+    /4\s*(?:[×x*]|\\times|\\cdot)\s*(\d+(?:\.\d+)?)\s*\+\s*4\s*(?:[×x*]|\\times|\\cdot)\s*(\d+(?:\.\d+)?)\s*\+\s*9\s*(?:[×x*]|\\times|\\cdot)\s*(\d+(?:\.\d+)?)/i
   );
   if (atwaterMatch) {
-    const fibMatch = text.match(/fiber[:\s*]+(\d+(?:\.\d+)?)\s*g?\b/i);
+    const fibMatch =
+      text.match(/fiber[:\s*()]+(\d+(?:\.\d+)?)\s*g?\b/i) ||
+      text.match(/\b(\d+(?:\.\d+)?)\s*g?\s*fiber\b/i);
     const res = buildResult(
       extractNameFromProse(text, fallbackTitle),
       Number(atwaterMatch[1]),
@@ -173,11 +213,21 @@ export function parseGeminiMealText(
     if (res) return res;
   }
 
-  // 5. Explicit labeled macros: "Protein: 61g", "Carbs: 44g", "Fat: 65g", "Fiber: 4g"
-  const pLab = text.match(/protein[:\s*]+(\d+(?:\.\d+)?)\s*g?\b/i);
-  const cLab = text.match(/carb(?:ohydrate)?s?[:\s*]+(\d+(?:\.\d+)?)\s*g?\b/i);
-  const fLab = text.match(/(?:total\s+)?fat[:\s*]+(\d+(?:\.\d+)?)\s*g?\b/i);
-  const fibLab = text.match(/fiber[:\s*]+(\d+(?:\.\d+)?)\s*g?\b/i);
+  // 5. Forward OR Reversed labeled macros:
+  //    "Protein: 61g" / "Protein (g): 61" OR "61g protein" / "61 g of protein"
+  const pLab =
+    text.match(/protein(?:\s*\(g\))?[:\s*-]+(\d+(?:\.\d+)?)\s*g?\b/i) ||
+    text.match(/\b(\d+(?:\.\d+)?)\s*g\s+(?:of\s+)?protein\b/i);
+  const cLab =
+    text.match(/carb(?:ohydrate)?s?(?:\s*\(g\))?[:\s*-]+(\d+(?:\.\d+)?)\s*g?\b/i) ||
+    text.match(/\b(\d+(?:\.\d+)?)\s*g\s+(?:of\s+)?carb(?:ohydrate)?s?\b/i);
+  const fLab =
+    text.match(/(?:total\s+)?fats?(?:\s*\(g\))?[:\s*-]+(\d+(?:\.\d+)?)\s*g?\b/i) ||
+    text.match(/\b(\d+(?:\.\d+)?)\s*g\s+(?:of\s+)?fats?\b/i);
+  const fibLab =
+    text.match(/fiber(?:\s*\(g\))?[:\s*-]+(\d+(?:\.\d+)?)\s*g?\b/i) ||
+    text.match(/\b(\d+(?:\.\d+)?)\s*g\s+(?:of\s+)?fiber\b/i);
+
   if (pLab && cLab && fLab) {
     const res = buildResult(
       extractNameFromProse(text, fallbackTitle),
