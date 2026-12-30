@@ -1,12 +1,38 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { Clock, Plus, Search } from "lucide-react";
 import { useEatWellStore } from "@/store/useEatWellStore";
-import { calculateBmi, getTodayKey } from "@/lib/nutrition-engine";
+import {
+  calculateBmi,
+  formatTime12h,
+  getTodayKey,
+} from "@/lib/nutrition-engine";
 import { ConcentricRing } from "./ConcentricRing";
 
 type CalendarMetric = "calories" | "protein" | "carbs" | "fat";
+
+function formatLoggedClock(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+function formatHistoryDate(dateKey: string, todayKey: string): string {
+  if (dateKey === todayKey) return "Today";
+  if (dateKey === getTodayKey(-1)) return "Yesterday";
+  const d = new Date(dateKey + "T00:00:00");
+  return d.toLocaleDateString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}
 
 export function ProgressView() {
   const { profile, dailyLogs, addWeightEntry } =
@@ -16,8 +42,62 @@ export function ProgressView() {
   const [range, setRange] = useState<"week" | "last" | "month">("week");
   const [showWeightInput, setShowWeightInput] = useState(false);
   const [weightVal, setWeightVal] = useState(String(profile.weightKg));
+  const [historyQuery, setHistoryQuery] = useState("");
+  const [showAllHistoryDays, setShowAllHistoryDays] = useState(false);
 
   const todayKey = getTodayKey();
+
+  // Full Meal History grouped by date (newest first, entries newest first)
+  const historyGroups = useMemo(() => {
+    const q = historyQuery.trim().toLowerCase();
+    return Object.keys(dailyLogs)
+      .sort((a, b) => b.localeCompare(a))
+      .map((dateKey) => {
+        const log = dailyLogs[dateKey];
+        if (!log || !log.entries || log.entries.length === 0) return null;
+        const slotMap = new Map(log.slots.map((s) => [s.id, s]));
+        const items = [...log.entries]
+          .sort((a, b) =>
+            (b.loggedAt || "").localeCompare(a.loggedAt || "")
+          )
+          .map((entry) => {
+            const slot = slotMap.get(entry.slotId);
+            return {
+              entry,
+              slotLabel: slot?.label || "Meal",
+              slotTime: slot?.time ? formatTime12h(slot.time) : "",
+            };
+          })
+          .filter(
+            (item) =>
+              !q ||
+              item.entry.name.toLowerCase().includes(q) ||
+              item.slotLabel.toLowerCase().includes(q)
+          );
+
+        if (items.length === 0) return null;
+        const totalKcal = items.reduce((s, i) => s + i.entry.calories, 0);
+        const totalP = items.reduce((s, i) => s + i.entry.protein, 0);
+        const totalC = items.reduce((s, i) => s + i.entry.carbs, 0);
+        const totalF = items.reduce((s, i) => s + i.entry.fat, 0);
+
+        return {
+          dateKey,
+          label: formatHistoryDate(dateKey, todayKey),
+          totalKcal,
+          totalP,
+          totalC,
+          totalF,
+          items,
+        };
+      })
+      .filter((g): g is NonNullable<typeof g> => g !== null);
+  }, [dailyLogs, historyQuery, todayKey]);
+
+  const totalHistoryMeals = useMemo(
+    () => historyGroups.reduce((s, g) => s + g.items.length, 0),
+    [historyGroups]
+  );
 
   // Compute last 7 days data
   const weekDays = useMemo(() => {
@@ -573,6 +653,112 @@ export function ProgressView() {
             <span>25+</span>
           </div>
         </div>
+      </section>
+
+      {/* Meal History Log */}
+      <section className="bitalyze-card p-4 space-y-3.5">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7F8B84]">
+              Food Log Archive
+            </p>
+            <h2 className="mt-0.5 text-base font-bold text-white">
+              Meal History
+            </h2>
+          </div>
+          <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-semibold text-[#B0BAB4] tabular-nums">
+            {totalHistoryMeals} {totalHistoryMeals === 1 ? "meal" : "meals"}
+          </span>
+        </div>
+
+        {/* Filter past meals */}
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#6D7771]" />
+          <input
+            type="text"
+            value={historyQuery}
+            onChange={(e) => setHistoryQuery(e.target.value)}
+            placeholder="Search logged meals or schedules..."
+            className="w-full rounded-xl border border-white/10 bg-[#0A0C0B] py-2 pl-8 pr-3 text-xs text-white placeholder:text-[#6D7771] focus:border-white/25 focus:outline-none"
+          />
+        </div>
+
+        {historyGroups.length === 0 ? (
+          <p className="rounded-2xl border border-white/6 bg-[#0A0C0B] px-4 py-6 text-center text-xs text-[#6D7771]">
+            {historyQuery.trim()
+              ? "No logged meals match your search."
+              : "No meals logged yet. Logged foods will appear here by date."}
+          </p>
+        ) : (
+          <div className="space-y-4">
+            {(showAllHistoryDays
+              ? historyGroups
+              : historyGroups.slice(0, 5)
+            ).map((group) => (
+              <div key={group.dateKey} className="space-y-2">
+                <div className="flex items-baseline justify-between gap-2 border-b border-white/[0.06] pb-1.5">
+                  <span className="text-xs font-bold text-white">
+                    {group.label}
+                  </span>
+                  <span className="text-[11px] text-[#8F9993] tabular-nums">
+                    <span className="font-semibold text-[#D7DFDA]">
+                      {group.totalKcal.toLocaleString()} kcal
+                    </span>{" "}
+                    · {group.totalP}P {group.totalC}C {group.totalF}F
+                  </span>
+                </div>
+
+                <div className="space-y-1.5">
+                  {group.items.map(({ entry, slotLabel, slotTime }) => (
+                    <div
+                      key={entry.id}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.05] bg-[#0A0C0B] px-3 py-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-semibold text-white">
+                          {entry.name}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1 truncate text-[10px] text-[#7F8B84] tabular-nums">
+                          <Clock className="h-2.5 w-2.5 shrink-0 text-[#6D7771]" />
+                          <span className="truncate">
+                            {slotLabel}
+                            {slotTime ? ` (${slotTime})` : ""}
+                            {entry.loggedAt
+                              ? ` · Logged ${formatLoggedClock(entry.loggedAt)}`
+                              : ""}
+                          </span>
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right tabular-nums">
+                        <p className="text-xs font-bold text-white">
+                          {entry.calories}{" "}
+                          <span className="text-[10px] font-medium text-[#8F9993]">
+                            kcal
+                          </span>
+                        </p>
+                        <p className="text-[10px] text-[#8F9993]">
+                          {entry.protein}P · {entry.carbs}C · {entry.fat}F
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+
+            {historyGroups.length > 5 && (
+              <button
+                type="button"
+                onClick={() => setShowAllHistoryDays((v) => !v)}
+                className="w-full rounded-xl border border-white/10 bg-[#0A0C0B] py-2 text-xs font-semibold text-[#B0BAB4] hover:border-white/20 hover:text-white transition-colors"
+              >
+                {showAllHistoryDays
+                  ? "Show recent 5 days"
+                  : `Show all ${historyGroups.length} days`}
+              </button>
+            )}
+          </div>
+        )}
       </section>
     </div>
   );

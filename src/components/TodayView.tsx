@@ -44,6 +44,17 @@ interface TodayViewProps {
   onNotify: (message: string, onUndo?: () => void) => void;
 }
 
+function formatLoggedClock(iso?: string): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleTimeString(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
 export function TodayView({
   selectedDate,
   user,
@@ -753,6 +764,12 @@ export function TodayView({
                               <p className="text-[11px] text-[#8F9993] tabular-nums">
                                 {entry.calories} kcal · {entry.protein}P{" "}
                                 {entry.carbs}C {entry.fat}F
+                              </p>
+                              <p className="mt-0.5 truncate text-[10px] text-[#6D7771] tabular-nums">
+                                {slot.label} ({formatTime12h(slot.time)})
+                                {entry.loggedAt
+                                  ? ` · Logged ${formatLoggedClock(entry.loggedAt)}`
+                                  : ""}
                               </p>
                             </div>
                           </div>
