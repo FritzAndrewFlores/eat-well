@@ -23,21 +23,11 @@ import { parseGeminiMealText } from "@/lib/gemini-parser";
 import { formatTime12h } from "@/lib/nutrition-engine";
 import { FoodItemBreakdown, MealSlot } from "@/types/nutrition";
 import { CURATED_MEALS } from "@/data/meals";
-import philfctData from "@/data/philfct-foods.json";
-
-interface PhilFctFood {
-  id: string;
-  name: string;
-  alt: string;
-  group: string;
-  kcal: number;
-  p: number;
-  c: number;
-  f: number;
-  fib: number;
-}
-
-const PHILFCT_FOODS = philfctData as PhilFctFood[];
+import {
+  getCachedPhilFctFoods,
+  loadPhilFctFoods,
+  type PhilFctFood,
+} from "@/lib/philfct-loader";
 
 interface FoodScannerModalProps {
   isOpen: boolean;
@@ -91,9 +81,23 @@ export function FoodScannerModal({
   const [draft, setDraft] = useState<AnalyzedDraft | null>(null);
   const [multiplier, setMultiplier] = useState<number>(1);
 
-  // Pinoy DB search state
+  // Pinoy DB search state (lazy-loaded on demand)
   const [dbQuery, setDbQuery] = useState("");
   const [dbGrams, setDbGrams] = useState(100);
+  const [philfctFoods, setPhilfctFoods] = useState<PhilFctFood[]>(
+    () => getCachedPhilFctFoods() || []
+  );
+
+  useEffect(() => {
+    if (!isOpen || mode !== "db" || philfctFoods.length > 0) return;
+    let active = true;
+    loadPhilFctFoods().then((foods) => {
+      if (active) setPhilfctFoods(foods);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen, mode, philfctFoods.length]);
 
   // Manual inputs
   const [manualName, setManualName] = useState("");
@@ -163,13 +167,13 @@ export function FoodScannerModal({
 
   const philfctMatches = useMemo(() => {
     const q = dbQuery.trim().toLowerCase();
-    if (!q) return PHILFCT_FOODS.slice(0, 12);
-    return PHILFCT_FOODS.filter(
+    if (!q) return philfctFoods.slice(0, 12);
+    return philfctFoods.filter(
       (item) =>
         item.name.toLowerCase().includes(q) ||
         item.alt.toLowerCase().includes(q)
     ).slice(0, 20);
-  }, [dbQuery]);
+  }, [philfctFoods, dbQuery]);
 
   const activeSlot =
     slots.find((s) => s.id === slotId) || slots[0];

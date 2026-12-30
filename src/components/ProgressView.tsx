@@ -235,7 +235,7 @@ export function ProgressView() {
 
   return (
     <div className="space-y-5 pb-32">
-      <header className="sticky top-0 z-30 -mx-4 space-y-3 border-b border-white/[0.04] bg-[#0A0C0B]/92 px-4 pt-5 pb-3 backdrop-blur-md">
+      <header className="sticky top-0 z-30 -mx-4 space-y-3 border-b border-white/[0.06] bg-[#0A0C0B]/[0.97] px-4 pt-5 pb-3">
         <h1 className="text-[28px] font-bold tracking-tight text-white">
           Progress
         </h1>

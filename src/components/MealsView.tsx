@@ -1,27 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Check, ChevronRight, Database, Search } from "lucide-react";
 import { CURATED_MEALS } from "@/data/meals";
-import philfctData from "@/data/philfct-foods.json";
+import {
+  getCachedPhilFctFoods,
+  loadPhilFctFoods,
+  PHILFCT_COUNT,
+  type PhilFctFood,
+} from "@/lib/philfct-loader";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { findUpNextSlotId, formatTime12h } from "@/lib/nutrition-engine";
 import { CuratedMeal, MealSlot } from "@/types/nutrition";
-
-interface PhilFctFood {
-  id: string;
-  name: string;
-  alt: string;
-  group: string;
-  kcal: number;
-  p: number;
-  c: number;
-  f: number;
-  fib: number;
-}
-
-const PHILFCT_FOODS = philfctData as PhilFctFood[];
 
 const GROUP_FILTERS = [
   { id: "all", label: "All (1,542)" },
@@ -78,9 +69,24 @@ export function MealsView({
     });
   }, [category, query]);
 
+  const [philfctFoods, setPhilfctFoods] = useState<PhilFctFood[]>(
+    () => getCachedPhilFctFoods() || []
+  );
+
+  useEffect(() => {
+    if (viewMode !== "philfct" || philfctFoods.length > 0) return;
+    let active = true;
+    loadPhilFctFoods().then((foods) => {
+      if (active) setPhilfctFoods(foods);
+    });
+    return () => {
+      active = false;
+    };
+  }, [viewMode, philfctFoods.length]);
+
   const filteredPhilFct = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return PHILFCT_FOODS.filter((item) => {
+    return philfctFoods.filter((item) => {
       const matchesGroup =
         groupFilter === "all" || item.group.startsWith(groupFilter);
       if (!matchesGroup) return false;
@@ -91,7 +97,7 @@ export function MealsView({
         item.group.toLowerCase().includes(q)
       );
     });
-  }, [groupFilter, query]);
+  }, [philfctFoods, groupFilter, query]);
 
   const handleQuickLogCurated = (meal: CuratedMeal) => {
     if (!activeSlot) return;
@@ -134,7 +140,7 @@ export function MealsView({
 
   return (
     <div className="space-y-5 pb-32">
-      <header className="sticky top-0 z-30 -mx-4 border-b border-white/[0.04] bg-[#0A0C0B]/92 px-4 pt-5 pb-3 backdrop-blur-md">
+      <header className="sticky top-0 z-30 -mx-4 border-b border-white/[0.06] bg-[#0A0C0B]/[0.97] px-4 pt-5 pb-3">
         <h1 className="text-[28px] font-bold tracking-tight text-white">
           Meals
         </h1>
@@ -237,7 +243,7 @@ export function MealsView({
           { id: "curated", label: `Pinoy Meals (${CURATED_MEALS.length})` },
           {
             id: "philfct",
-            label: `PhilFCT DB (${PHILFCT_FOODS.length.toLocaleString()})`,
+            label: `PhilFCT DB (${PHILFCT_COUNT.toLocaleString()})`,
             icon: <Database className="h-3.5 w-3.5 shrink-0" />,
           },
         ]}

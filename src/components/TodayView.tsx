@@ -88,9 +88,9 @@ export function TodayView({
   const [switchingId, setSwitchingId] = useState<string | null>(null);
   const [fastElapsed, setFastElapsed] = useState("0h 00m");
   const [activeSlotIdx, setActiveSlotIdx] = useState(0);
-  const [swipeOffset, setSwipeOffset] = useState(0);
-  const [swiping, setSwiping] = useState(false);
 
+  const trackRef = useRef<HTMLDivElement>(null);
+  const swipeOffsetRef = useRef<number>(0);
   const swipeStartXRef = useRef<number | null>(null);
   const swipeStartYRef = useRef<number | null>(null);
   const swipeStartTimeRef = useRef<number>(0);
@@ -291,7 +291,7 @@ export function TodayView({
     swipeStartYRef.current = e.touches[0].clientY;
     swipeStartTimeRef.current = Date.now();
     swipeAxisRef.current = null;
-    setSwipeOffset(0);
+    swipeOffsetRef.current = 0;
   };
 
   const handleScheduleTouchMove = (e: React.TouchEvent) => {
@@ -308,7 +308,6 @@ export function TodayView({
     if (swipeAxisRef.current === null) {
       if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) + 4) {
         swipeAxisRef.current = "x";
-        setSwiping(true);
       } else if (Math.abs(dy) > 8) {
         swipeAxisRef.current = "y";
         return;
@@ -319,11 +318,17 @@ export function TodayView({
 
     if (swipeAxisRef.current !== "x") return;
 
-    // Gentle rubber-band resistance at first and last card
+    // Gentle rubber-band resistance at first and last card — direct DOM update (0 React re-renders/frame)
     const atStart = safeSlotIdx === 0 && dx > 0;
     const atEnd = safeSlotIdx === orderedSlots.length - 1 && dx < 0;
     const resisted = atStart || atEnd ? dx * 0.26 : dx;
-    setSwipeOffset(resisted);
+    swipeOffsetRef.current = resisted;
+
+    const track = trackRef.current;
+    if (track) {
+      track.style.transition = "none";
+      track.style.transform = `translate3d(calc(${-safeSlotIdx * 100}% + ${resisted}px), 0, 0)`;
+    }
   };
 
   const handleScheduleTouchEnd = () => {
@@ -334,20 +339,32 @@ export function TodayView({
       return;
     }
 
+    const offset = swipeOffsetRef.current;
     const elapsed = Math.max(1, Date.now() - swipeStartTimeRef.current);
-    const velocity = Math.abs(swipeOffset) / elapsed;
-    const shouldMove = Math.abs(swipeOffset) > 45 || (Math.abs(swipeOffset) > 18 && velocity > 0.35);
+    const velocity = Math.abs(offset) / elapsed;
+    const shouldMove =
+      Math.abs(offset) > 45 || (Math.abs(offset) > 18 && velocity > 0.35);
 
+    let nextIdx = safeSlotIdx;
     if (shouldMove) {
-      if (swipeOffset < 0 && safeSlotIdx < orderedSlots.length - 1) {
-        setActiveSlotIdx(safeSlotIdx + 1);
-      } else if (swipeOffset > 0 && safeSlotIdx > 0) {
-        setActiveSlotIdx(safeSlotIdx - 1);
+      if (offset < 0 && safeSlotIdx < orderedSlots.length - 1) {
+        nextIdx = safeSlotIdx + 1;
+      } else if (offset > 0 && safeSlotIdx > 0) {
+        nextIdx = safeSlotIdx - 1;
       }
     }
 
-    setSwiping(false);
-    setSwipeOffset(0);
+    const track = trackRef.current;
+    if (track) {
+      track.style.transition =
+        "transform 360ms cubic-bezier(0.28, 1.28, 0.56, 1)";
+      track.style.transform = `translate3d(${-nextIdx * 100}%, 0, 0)`;
+    }
+    if (nextIdx !== safeSlotIdx) {
+      setActiveSlotIdx(nextIdx);
+    }
+
+    swipeOffsetRef.current = 0;
     swipeStartXRef.current = null;
     swipeStartYRef.current = null;
     swipeAxisRef.current = null;
@@ -356,7 +373,7 @@ export function TodayView({
   return (
     <div className="space-y-5 pb-32">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 -mx-4 flex items-center justify-between border-b border-white/[0.04] bg-[#0A0C0B]/92 px-4 pt-5 pb-3 backdrop-blur-md">
+      <header className="sticky top-0 z-30 -mx-4 flex items-center justify-between border-b border-white/[0.06] bg-[#0A0C0B]/[0.97] px-4 pt-5 pb-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -667,16 +684,16 @@ export function TodayView({
           onTouchCancel={handleScheduleTouchEnd}
         >
           <div
+            ref={trackRef}
             className="flex items-start"
             style={{
-              transform: `translate3d(calc(${-safeSlotIdx * 100}% + ${swipeOffset}px), 0, 0)`,
-              transition: swiping
-                ? "none"
-                : "transform 360ms cubic-bezier(0.28, 1.28, 0.56, 1)",
+              transform: `translate3d(${-safeSlotIdx * 100}%, 0, 0)`,
+              transition: "transform 360ms cubic-bezier(0.28, 1.28, 0.56, 1)",
               willChange: "transform",
             }}
           >
-            {orderedSlots.map((slot) => {
+            {orderedSlots.map((slot, slotIdx) => {
+              const isActiveSlide = slotIdx === safeSlotIdx;
               const slotEntries = log.entries.filter(
                 (e) => e.slotId === slot.id
               );
@@ -798,8 +815,8 @@ export function TodayView({
                               backgroundColor: m.color,
                             }}
                           >
-                            {/* Animated Dual-Layer Water Surface Wave */}
-                            {m.pct < 100 && (
+                            {/* Animated Dual-Layer Water Surface Wave (active slide only to save GPU) */}
+                            {m.pct < 100 && isActiveSlide && (
                               <>
                                 <svg
                                   viewBox="0 0 240 16"

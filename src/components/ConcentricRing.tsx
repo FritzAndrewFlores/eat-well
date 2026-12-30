@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { memo, useId } from "react";
 
 interface ConcentricRingProps {
   size?: number;
@@ -12,7 +12,7 @@ interface ConcentricRingProps {
   children?: React.ReactNode;
 }
 
-export function ConcentricRing({
+export const ConcentricRing = memo(function ConcentricRing({
   size = 256,
   progress,
   accentColor = "#22C58B",
@@ -194,4 +194,4 @@ export function ConcentricRing({
       </div>
     </div>
   );
-}
+});

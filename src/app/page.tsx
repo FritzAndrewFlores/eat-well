@@ -1,32 +1,77 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { AppTab, FoodEntry, MealSlot } from "@/types/nutrition";
 import { getTodayKey } from "@/lib/nutrition-engine";
 import { buildAiHeaders } from "@/lib/api-client";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import { useFirebaseSync } from "@/hooks/useFirebaseSync";
 import { LoginScreen } from "@/components/LoginScreen";
-import { OnboardingWizard } from "@/components/OnboardingWizard";
 import { BottomNav } from "@/components/BottomNav";
 import { TodayView } from "@/components/TodayView";
-import { ProgressView } from "@/components/ProgressView";
-import { ScheduleView } from "@/components/ScheduleView";
-import { MealsView } from "@/components/MealsView";
-import { FoodScannerModal } from "@/components/FoodScannerModal";
-import { EditFoodModal } from "@/components/EditFoodModal";
-import { CoachGoalModal } from "@/components/CoachGoalModal";
-import { AccountSettingsModal } from "@/components/AccountSettingsModal";
-import { SlotSuggestionModal } from "@/components/SlotSuggestionModal";
-import { CustomScheduleSheet } from "@/components/CustomScheduleSheet";
 import {
   clearPendingQuickLog,
   consumePendingQuickLog,
-  QuickLogModal,
   QuickLogPayload,
   RawSharePayload,
-} from "@/components/QuickLogModal";
+} from "@/lib/quicklog-storage";
 import { ToastBanner, ToastData } from "@/components/ToastBanner";
+
+// Lazy-load non-initial views & modal sheets so initial mobile JS stays lean
+const OnboardingWizard = dynamic(
+  () => import("@/components/OnboardingWizard").then((m) => m.OnboardingWizard),
+  { ssr: false }
+);
+const ProgressView = dynamic(
+  () => import("@/components/ProgressView").then((m) => m.ProgressView),
+  { ssr: false }
+);
+const ScheduleView = dynamic(
+  () => import("@/components/ScheduleView").then((m) => m.ScheduleView),
+  { ssr: false }
+);
+const MealsView = dynamic(
+  () => import("@/components/MealsView").then((m) => m.MealsView),
+  { ssr: false }
+);
+const FoodScannerModal = dynamic(
+  () => import("@/components/FoodScannerModal").then((m) => m.FoodScannerModal),
+  { ssr: false }
+);
+const EditFoodModal = dynamic(
+  () => import("@/components/EditFoodModal").then((m) => m.EditFoodModal),
+  { ssr: false }
+);
+const CoachGoalModal = dynamic(
+  () => import("@/components/CoachGoalModal").then((m) => m.CoachGoalModal),
+  { ssr: false }
+);
+const AccountSettingsModal = dynamic(
+  () =>
+    import("@/components/AccountSettingsModal").then(
+      (m) => m.AccountSettingsModal
+    ),
+  { ssr: false }
+);
+const CustomScheduleSheet = dynamic(
+  () =>
+    import("@/components/CustomScheduleSheet").then(
+      (m) => m.CustomScheduleSheet
+    ),
+  { ssr: false }
+);
+const SlotSuggestionModal = dynamic(
+  () =>
+    import("@/components/SlotSuggestionModal").then(
+      (m) => m.SlotSuggestionModal
+    ),
+  { ssr: false }
+);
+const QuickLogModal = dynamic(
+  () => import("@/components/QuickLogModal").then((m) => m.QuickLogModal),
+  { ssr: false }
+);
 
 export default function HomePage() {
   const [hydrated, setHydrated] = useState(false);
