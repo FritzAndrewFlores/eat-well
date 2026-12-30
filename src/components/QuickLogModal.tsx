@@ -28,12 +28,17 @@ function clampNum(raw: string | null, max = 5000): number {
   return Math.min(max, Math.round(n));
 }
 
+export interface QuickLogConsumeResult {
+  payload: QuickLogPayload | null;
+  unparsedShareNotice?: string;
+}
+
 /**
- * Reads `?quicklog=1&name=...&p=...&c=...&f=...&fib=...` from the URL (or sessionStorage
- * if preserved across login/sync) and cleans the URL bar so refresh never duplicates.
+ * Reads `?quicklog=1&...` or Android Share Target (`share_title`, `share_text`, `share_url`)
+ * from the URL (or sessionStorage if preserved across login/sync) and cleans the URL bar.
  */
-export function consumePendingQuickLog(): QuickLogPayload | null {
-  if (typeof window === "undefined") return null;
+export function consumePendingQuickLog(): QuickLogConsumeResult {
+  if (typeof window === "undefined") return { payload: null };
 
   const params = new URLSearchParams(window.location.search);
   const isQuickLog =
@@ -48,6 +53,7 @@ export function consumePendingQuickLog(): QuickLogPayload | null {
 
   if (isQuickLog || isAndroidShare) {
     let payload: QuickLogPayload | null = null;
+    let unparsedShareNotice: string | undefined;
 
     if (isQuickLog) {
       const name = (params.get("name") || "Logged Meal").trim().slice(0, 80);
@@ -70,6 +76,13 @@ export function consumePendingQuickLog(): QuickLogPayload | null {
         .filter(Boolean)
         .join("\n");
       payload = parseGeminiMealText(combined, shareTitle || undefined);
+      if (!payload) {
+        const isGeminiShareUrl =
+          /g\.co\/gemini\/share|gemini\.google\.com\/share/i.test(combined);
+        unparsedShareNotice = isGeminiShareUrl
+          ? "Gemini shared a link instead of text — tap Copy in Gemini, then Paste from Gemini."
+          : "No macros found in shared text — tap Copy in Gemini, then Paste from Gemini.";
+      }
     }
 
     // Clean query params immediately so a refresh won't re-trigger the sheet
@@ -81,20 +94,22 @@ export function consumePendingQuickLog(): QuickLogPayload | null {
       } catch {
         // Ignore storage quota errors
       }
-      return payload;
+      return { payload };
     }
+
+    return { payload: null, unparsedShareNotice };
   }
 
   try {
     const saved = window.sessionStorage.getItem(STORAGE_KEY);
     if (saved) {
-      return JSON.parse(saved) as QuickLogPayload;
+      return { payload: JSON.parse(saved) as QuickLogPayload };
     }
   } catch {
     // Ignore parse errors
   }
 
-  return null;
+  return { payload: null };
 }
 
 export function clearPendingQuickLog(): void {

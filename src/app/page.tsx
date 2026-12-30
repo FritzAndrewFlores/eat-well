@@ -54,11 +54,13 @@ export default function HomePage() {
 
   useEffect(() => {
     setHydrated(true);
-    const pending = consumePendingQuickLog();
-    if (pending) {
-      setQuickLogPayload(pending);
+    const { payload, unparsedShareNotice } = consumePendingQuickLog();
+    if (payload) {
+      setQuickLogPayload(payload);
       setSelectedDate(getTodayKey());
       setActiveTab("today");
+    } else if (unparsedShareNotice) {
+      setToast({ id: Date.now(), message: unparsedShareNotice });
     }
   }, []);
 

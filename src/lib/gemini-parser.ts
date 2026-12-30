@@ -47,12 +47,15 @@ function buildResult(
 }
 
 function extractNameFromProse(text: string, fallback?: string): string {
-  // 1. Look for bolded dish name like **Double Cheeseburger**
+  // 1. Bolded dish name like **Double Cheeseburger**
   const boldMatch = text.match(/\*\*([^*\n]{2,60})\*\*/);
-  if (boldMatch && !/^(total|item|protein|carbs|fat|fiber|estimated)/i.test(boldMatch[1].trim())) {
+  if (
+    boldMatch &&
+    !/^(total|item|protein|carbs|fat|fiber|estimated)/i.test(boldMatch[1].trim())
+  ) {
     return boldMatch[1].trim();
   }
-  // 2. Look for "for the <Meal Name> (" or "for <Meal Name>:"
+  // 2. "breakdown for the <Meal Name>"
   const forMatch = text.match(
     /(?:breakdown|macros|nutrition)\s+for\s+(?:the\s+)?([^(\n:]{2,55})/i
   );
@@ -71,8 +74,9 @@ function extractNameFromProse(text: string, fallback?: string): string {
  * Parses a meal shared or pasted from Gemini (zero API calls):
  * 1. Eat Well Quick-Log URL (`?quicklog=1&name=...&p=...&c=...&f=...&fib=...`)
  * 2. Compact line (`Double Cheeseburger | 61P 44C 65F 4Fib`)
- * 3. Gemini Markdown or plain-text Total row (`Total | 380 g | 61 g | 44 g | 65 g | 4 g`)
- * 4. Labeled macro fields (`Protein: 61g`, `Carbs: 44g`, `Fat: 65g`, `Fiber: 4g`)
+ * 3. Gemini Markdown or multi-line plain-text Total row (`Total 380 g 61 g 44 g 65 g 4 g`)
+ * 4. Gemini Atwater formula (`4 × 61 + 4 × 44 + 9 × 65` or `4*61 + 4*44 + 9*65`)
+ * 5. Labeled macro fields (`Protein: 61g`, `Carbs: 44g`, `Fat: 65g`, `Fiber: 4g`)
  */
 export function parseGeminiMealText(
   rawText: string,
@@ -82,10 +86,10 @@ export function parseGeminiMealText(
   if (!text) return null;
 
   // 1. Check for embedded or standalone Quick-Log URL
-  const urlMatch = text.match(/https?:\/\/[^\s)>"']+/i);
-  if (urlMatch) {
+  const urlMatches = text.match(/https?:\/\/[^\s)>"']+/gi) || [];
+  for (const rawUrl of urlMatches) {
     try {
-      const parsedUrl = new URL(urlMatch[0]);
+      const parsedUrl = new URL(rawUrl);
       const sp = parsedUrl.searchParams;
       if (
         sp.get("quicklog") === "1" ||
@@ -103,7 +107,7 @@ export function parseGeminiMealText(
         if (res) return res;
       }
     } catch {
-      // Continue to text parsers
+      // Continue
     }
   }
 
@@ -123,15 +127,14 @@ export function parseGeminiMealText(
     if (res) return res;
   }
 
-  // 3. Gemini table "Total" row:
-  //    e.g. "| Total | 380 g | 61 g | 44 g | 65 g | 4 g |"
-  //    or   "Total 380 g 61 g 44 g 65 g 4 g"
-  const totalLineMatch = text.match(/^\s*\|?\s*\*{0,2}Total\*{0,2}[^\n]+$/im);
-  if (totalLineMatch) {
-    const nums = [...totalLineMatch[0].matchAll(/(\d+(?:\.\d+)?)\s*g\b/gi)].map(
+  // 3. Gemini table "Total" row (single-line OR multi-line when Android flattens tables!)
+  const totalBlockMatch = text.match(
+    /(?:^|\n)\s*\|?\s*\*{0,2}Total\*{0,2}\b([\s\S]{0,160})/i
+  );
+  if (totalBlockMatch) {
+    const nums = [...totalBlockMatch[1].matchAll(/(\d+(?:\.\d+)?)\s*g\b/gi)].map(
       (m) => Number(m[1])
     );
-    // 5 gram columns: [Weight, Protein, Carbs, Fat, Fiber]
     if (nums.length >= 5) {
       const res = buildResult(
         extractNameFromProse(text, fallbackTitle),
@@ -142,7 +145,6 @@ export function parseGeminiMealText(
       );
       if (res) return res;
     }
-    // 4 gram columns: [Protein, Carbs, Fat, Fiber]
     if (nums.length === 4) {
       const res = buildResult(
         extractNameFromProse(text, fallbackTitle),
@@ -155,7 +157,23 @@ export function parseGeminiMealText(
     }
   }
 
-  // 4. Explicit labeled macros: "Protein: 61g", "Carbs: 44g", "Fat: 65g", "Fiber: 4g"
+  // 4. Gemini Atwater formula: "(4 × 61 + 4 × 44 + 9 × 65)" or "(4*61 + 4*44 + 9*65)"
+  const atwaterMatch = text.match(
+    /4\s*[×x*]\s*(\d+(?:\.\d+)?)\s*\+\s*4\s*[×x*]\s*(\d+(?:\.\d+)?)\s*\+\s*9\s*[×x*]\s*(\d+(?:\.\d+)?)/i
+  );
+  if (atwaterMatch) {
+    const fibMatch = text.match(/fiber[:\s*]+(\d+(?:\.\d+)?)\s*g?\b/i);
+    const res = buildResult(
+      extractNameFromProse(text, fallbackTitle),
+      Number(atwaterMatch[1]),
+      Number(atwaterMatch[2]),
+      Number(atwaterMatch[3]),
+      fibMatch ? Number(fibMatch[1]) : 0
+    );
+    if (res) return res;
+  }
+
+  // 5. Explicit labeled macros: "Protein: 61g", "Carbs: 44g", "Fat: 65g", "Fiber: 4g"
   const pLab = text.match(/protein[:\s*]+(\d+(?:\.\d+)?)\s*g?\b/i);
   const cLab = text.match(/carb(?:ohydrate)?s?[:\s*]+(\d+(?:\.\d+)?)\s*g?\b/i);
   const fLab = text.match(/(?:total\s+)?fat[:\s*]+(\d+(?:\.\d+)?)\s*g?\b/i);
