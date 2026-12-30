@@ -59,7 +59,7 @@ export function SegmentedControl<T extends string>({
           left: padPx,
           width: `calc((100% - ${padPx * 2}px) / ${count})`,
           transform: `translate3d(${activeIdx * 100}%, 0, 0)`,
-          transition: "transform 340ms cubic-bezier(0.32, 1.38, 0.54, 1)",
+          transition: "transform 280ms cubic-bezier(0.32, 1.12, 0.45, 1)",
           willChange: "transform",
         }}
       />
