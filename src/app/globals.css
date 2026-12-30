@@ -30,6 +30,17 @@ body {
   padding: 0;
   min-height: 100dvh;
   overflow-x: clip;
+  overscroll-behavior: none;
+  overscroll-behavior-y: none;
+  touch-action: pan-y;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
 }
 
 .tabular-nums {
