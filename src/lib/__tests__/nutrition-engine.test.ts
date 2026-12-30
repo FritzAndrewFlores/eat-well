@@ -8,6 +8,7 @@ import {
   evaluateRoutineAdvisories,
 } from "../nutrition-engine.ts";
 import { CURATED_MEALS } from "../../data/meals.ts";
+import { parseGeminiMealText } from "../gemini-parser.ts";
 import type { ActivityLevel, FitnessGoal } from "../../types/nutrition.ts";
 
 const GOALS: FitnessGoal[] = [
@@ -255,4 +256,35 @@ test("Food databases (67 Curated Pinoy Meals + 1,542 PhilFCT foods) pass math in
       `PhilFCT ${item.id} (${item.name}) fiber (${item.fib}) > carbs (${item.c})`
     );
   }
+});
+
+test("parseGeminiMealText parses Quick-Log URLs, compact lines, and Gemini tables accurately", () => {
+  const fromUrl = parseGeminiMealText(
+    "https://eat-well-eta.vercel.app/?quicklog=1&name=Double+Cheeseburger&p=61&c=44&f=65&fib=4"
+  );
+  assert.deepEqual(fromUrl, {
+    name: "Double Cheeseburger",
+    protein: 61,
+    carbs: 44,
+    fat: 65,
+    fiber: 4,
+    calories: 1005,
+    slotHint: undefined,
+  });
+
+  const fromTable = parseGeminiMealText(`Here is the estimated breakdown for the **Double Cheeseburger** (assuming ~80/20 beef patties):
+
+| Item | Est. Weight | Protein | Carbs | Fat | Fiber |
+| --- | --- | --- | --- | --- | --- |
+| Total | 380 g | 61 g | 44 g | 65 g | 4 g |`);
+  assert.equal(fromTable?.name, "Double Cheeseburger");
+  assert.equal(fromTable?.protein, 61);
+  assert.equal(fromTable?.carbs, 44);
+  assert.equal(fromTable?.fat, 65);
+  assert.equal(fromTable?.fiber, 4);
+  assert.equal(fromTable?.calories, 1005);
+
+  const fromPipe = parseGeminiMealText("Chicken Adobo | 42P 49C 14F 1Fib");
+  assert.equal(fromPipe?.name, "Chicken Adobo");
+  assert.equal(fromPipe?.calories, 42 * 4 + 49 * 4 + 14 * 9);
 });

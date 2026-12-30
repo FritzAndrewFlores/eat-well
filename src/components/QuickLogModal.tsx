@@ -7,6 +7,7 @@ import {
   findUpNextSlotId,
   formatTime12h,
 } from "@/lib/nutrition-engine";
+import { parseGeminiMealText } from "@/lib/gemini-parser";
 
 export interface QuickLogPayload {
   name: string;
@@ -40,39 +41,48 @@ export function consumePendingQuickLog(): QuickLogPayload | null {
     params.get("quicklog") === "true" ||
     params.get("log") === "1";
 
-  if (isQuickLog) {
-    const name = (params.get("name") || "Logged Meal").trim().slice(0, 80);
-    const protein = clampNum(params.get("p") ?? params.get("protein"), 500);
-    const carbs = clampNum(params.get("c") ?? params.get("carbs"), 800);
-    const fat = clampNum(params.get("f") ?? params.get("fat"), 400);
-    const fiber = Math.min(
-      carbs,
-      clampNum(params.get("fib") ?? params.get("fiber"), 200)
-    );
-    const computedKcal = protein * 4 + carbs * 4 + fat * 9;
-    const rawKcal = clampNum(params.get("kcal") ?? params.get("calories"), 8000);
-    const calories = computedKcal > 0 ? computedKcal : rawKcal;
-    const slotHint = (params.get("slot") || "").trim().toLowerCase() || undefined;
+  const shareText = params.get("share_text") || "";
+  const shareUrl = params.get("share_url") || "";
+  const shareTitle = params.get("share_title") || "";
+  const isAndroidShare = Boolean(shareText || shareUrl || shareTitle);
 
-    const payload: QuickLogPayload = {
-      name,
-      protein,
-      carbs,
-      fat,
-      fiber,
-      calories,
-      slotHint,
-    };
+  if (isQuickLog || isAndroidShare) {
+    let payload: QuickLogPayload | null = null;
 
-    try {
-      window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    } catch {
-      // Ignore storage quota errors
+    if (isQuickLog) {
+      const name = (params.get("name") || "Logged Meal").trim().slice(0, 80);
+      const protein = clampNum(params.get("p") ?? params.get("protein"), 500);
+      const carbs = clampNum(params.get("c") ?? params.get("carbs"), 800);
+      const fat = clampNum(params.get("f") ?? params.get("fat"), 400);
+      const fiber = Math.min(
+        carbs,
+        clampNum(params.get("fib") ?? params.get("fiber"), 200)
+      );
+      const computedKcal = protein * 4 + carbs * 4 + fat * 9;
+      const rawKcal = clampNum(params.get("kcal") ?? params.get("calories"), 8000);
+      const calories = computedKcal > 0 ? computedKcal : rawKcal;
+      const slotHint =
+        (params.get("slot") || "").trim().toLowerCase() || undefined;
+
+      payload = { name, protein, carbs, fat, fiber, calories, slotHint };
+    } else {
+      const combined = [shareTitle, shareText, shareUrl]
+        .filter(Boolean)
+        .join("\n");
+      payload = parseGeminiMealText(combined, shareTitle || undefined);
     }
 
     // Clean query params immediately so a refresh won't re-trigger the sheet
     window.history.replaceState({}, "", window.location.pathname);
-    return payload;
+
+    if (payload) {
+      try {
+        window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch {
+        // Ignore storage quota errors
+      }
+      return payload;
+    }
   }
 
   try {
@@ -176,7 +186,7 @@ export function QuickLogModal({
         <div className="flex items-center justify-between">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8F9993]">
-              Quick Log
+              1 Log from Gemini
             </p>
             <h2 className="text-lg font-bold text-white">Confirm Meal</h2>
           </div>

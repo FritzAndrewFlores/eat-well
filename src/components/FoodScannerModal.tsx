@@ -6,6 +6,7 @@ import {
   Camera,
   Check,
   ChevronRight,
+  ClipboardPaste,
   Database,
   ImagePlus,
   Loader2,
@@ -16,6 +17,7 @@ import {
 } from "lucide-react";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import { buildAiHeaders } from "@/lib/api-client";
+import { parseGeminiMealText } from "@/lib/gemini-parser";
 import { formatTime12h } from "@/lib/nutrition-engine";
 import { FoodItemBreakdown, MealSlot } from "@/types/nutrition";
 import { CURATED_MEALS } from "@/data/meals";
@@ -223,9 +225,59 @@ export function FoodScannerModal({
     reader.readAsDataURL(file);
   };
 
+  const handlePasteFromGemini = async () => {
+    setError(null);
+    try {
+      const clip = await navigator.clipboard.readText();
+      if (!clip.trim()) {
+        setError("Clipboard is empty. Copy a meal breakdown or link from Gemini first.");
+        return;
+      }
+      const parsed = parseGeminiMealText(clip);
+      if (parsed) {
+        setMultiplier(1);
+        setDraft({
+          name: parsed.name,
+          calories: parsed.calories,
+          protein: parsed.protein,
+          carbs: parsed.carbs,
+          fat: parsed.fat,
+          fiber: parsed.fiber,
+          confidenceNote: "Imported from Gemini (0 API calls)",
+          source: "photo",
+        });
+        return;
+      }
+      // If clipboard had plain meal text without macros, prefill Text tab
+      setTextInput(clip.trim());
+      setMode("text");
+    } catch {
+      setMode("text");
+      setError("Paste your Gemini meal breakdown into the box below.");
+    }
+  };
+
   const handleParseText = async () => {
     if (!textInput.trim()) return;
     setError(null);
+
+    // Local fast path: parse Gemini table, macro line, or Quick-Log URL with 0 API calls
+    const localParsed = parseGeminiMealText(textInput);
+    if (localParsed) {
+      setMultiplier(1);
+      setDraft({
+        name: localParsed.name,
+        calories: localParsed.calories,
+        protein: localParsed.protein,
+        carbs: localParsed.carbs,
+        fat: localParsed.fat,
+        fiber: localParsed.fiber,
+        confidenceNote: "Parsed from Gemini (0 API calls)",
+        source: "text",
+      });
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await fetch("/api/ai/parse-meal", {
@@ -568,6 +620,16 @@ export function FoodScannerModal({
                     </>
                   )}
                 </div>
+
+                {/* 1-Tap Paste from Gemini Fallback */}
+                <button
+                  type="button"
+                  onClick={() => void handlePasteFromGemini()}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-[#0A0C0B] py-3 text-xs font-semibold text-[#D7DFDA] transition hover:border-white/25 hover:text-white active:scale-[0.98]"
+                >
+                  <ClipboardPaste className="h-3.5 w-3.5 text-[#8F9993]" />
+                  Paste from Gemini
+                </button>
               </div>
             )}
 
@@ -578,9 +640,17 @@ export function FoodScannerModal({
                   rows={3}
                   value={textInput}
                   onChange={(e) => setTextInput(e.target.value)}
-                  placeholder="e.g., 200g grilled chicken breast, 1.5 cups white rice, 2 boiled eggs"
+                  placeholder="Describe a meal or paste a Gemini breakdown / link..."
                   className="w-full rounded-2xl border border-white/10 bg-[#0A0C0B] p-3.5 text-sm text-white placeholder:text-[#6D7771] focus:border-white/30 focus:outline-none"
                 />
+                <button
+                  type="button"
+                  onClick={() => void handlePasteFromGemini()}
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-[#0A0C0B] py-2.5 text-xs font-semibold text-[#D7DFDA] transition hover:border-white/25 hover:text-white active:scale-[0.98]"
+                >
+                  <ClipboardPaste className="h-3.5 w-3.5 text-[#8F9993]" />
+                  Paste from Gemini
+                </button>
                 <button
                   type="button"
                   disabled={loading || !textInput.trim()}
