@@ -25,6 +25,8 @@ interface EatWellState {
   dailyLogs: Record<string, DailyLog>;
   weightHistory: WeightEntry[];
   geminiApiKey: string;
+  syncedUid: string | null;
+  lastModifiedAt: number;
 
   // Actions
   getOrCreateDailyLog: (date: string) => DailyLog;
@@ -74,11 +76,14 @@ interface EatWellState {
   toggleWorkoutCompleted: (date: string) => void;
   addWeightEntry: (weightKg: number, date?: string) => void;
   setGeminiApiKey: (key: string) => void;
+  setSyncMeta: (uid: string | null, lastModifiedAt: number) => void;
   hydrateFromCloud: (payload: {
     profile?: UserProfile;
     presets?: SchedulePreset[];
     dailyLogs?: Record<string, DailyLog>;
     weightHistory?: WeightEntry[];
+    syncedUid?: string | null;
+    lastModifiedAt?: number;
   }) => void;
   resetAllData: () => void;
 }
@@ -170,6 +175,8 @@ export const useEatWellStore = create<EatWellState>()(
       },
       weightHistory: [{ date: getTodayKey(), weightKg: 65.0 }],
       geminiApiKey: "",
+      syncedUid: null,
+      lastModifiedAt: 0,
 
       getOrCreateDailyLog: (date) => {
         const state = get();
@@ -559,6 +566,9 @@ export const useEatWellStore = create<EatWellState>()(
 
       setGeminiApiKey: (key) => set({ geminiApiKey: key.trim() }),
 
+      setSyncMeta: (uid, lastModifiedAt) =>
+        set({ syncedUid: uid, lastModifiedAt }),
+
       hydrateFromCloud: (payload) => {
         set((state) => ({
           profile: payload.profile
@@ -576,6 +586,12 @@ export const useEatWellStore = create<EatWellState>()(
             payload.weightHistory.length > 0
               ? payload.weightHistory
               : state.weightHistory,
+          syncedUid:
+            payload.syncedUid !== undefined ? payload.syncedUid : state.syncedUid,
+          lastModifiedAt:
+            payload.lastModifiedAt !== undefined
+              ? payload.lastModifiedAt
+              : state.lastModifiedAt,
         }));
       },
 
@@ -586,6 +602,8 @@ export const useEatWellStore = create<EatWellState>()(
           presets: [],
           dailyLogs: { [today]: createEmptyDailyLog(today, [], INITIAL_PROFILE) },
           weightHistory: [{ date: today, weightKg: INITIAL_PROFILE.weightKg }],
+          syncedUid: null,
+          lastModifiedAt: 0,
         });
       },
     }),
