@@ -26,7 +26,6 @@ interface CoachGoalModalProps {
   isOpen: boolean;
   user?: User | null;
   onSignOut?: () => void;
-  onRequestSignIn?: () => void;
   onClose: () => void;
 }
 
@@ -44,7 +43,6 @@ export function CoachGoalModal({
   isOpen,
   user,
   onSignOut,
-  onRequestSignIn,
   onClose,
 }: CoachGoalModalProps) {
   const { profile, completeOnboarding } = useEatWellStore();
@@ -614,64 +612,42 @@ export function CoachGoalModal({
               </label>
 
               {/* Google Account & Cloud Sync */}
-              <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/8 bg-[#0A0C0B] px-3.5 py-2.5">
-                {user ? (
-                  <>
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      {user.photoURL ? (
-                        <img
-                          src={user.photoURL}
-                          alt={user.displayName || "Account"}
-                          referrerPolicy="no-referrer"
-                          className="h-8 w-8 shrink-0 rounded-full border border-white/15"
-                        />
-                      ) : (
-                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-white">
-                          {(user.displayName || user.email || "U")[0].toUpperCase()}
-                        </div>
-                      )}
-                      <div className="min-w-0">
-                        <p className="truncate text-xs font-bold text-white">
-                          {user.displayName || "Google Account"}
-                        </p>
-                        <p className="truncate text-[10px] text-[#8F9993]">
-                          {user.email}
-                        </p>
+              {user && (
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/8 bg-[#0A0C0B] px-3.5 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    {user.photoURL ? (
+                      <img
+                        src={user.photoURL}
+                        alt={user.displayName || "Account"}
+                        referrerPolicy="no-referrer"
+                        className="h-8 w-8 shrink-0 rounded-full border border-white/15"
+                      />
+                    ) : (
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-white">
+                        {(user.displayName || user.email || "U")[0].toUpperCase()}
                       </div>
-                    </div>
-                    {onSignOut && (
-                      <button
-                        type="button"
-                        onClick={onSignOut}
-                        className="flex shrink-0 items-center gap-1 rounded-full border border-white/12 px-2.5 py-1 text-[11px] font-semibold text-[#B0BAB4] hover:border-white/25 hover:text-white"
-                      >
-                        <LogOut className="h-3 w-3" />
-                        Sign out
-                      </button>
                     )}
-                  </>
-                ) : (
-                  <>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold text-white">
-                        Offline Mode
+                      <p className="truncate text-xs font-bold text-white">
+                        {user.displayName || "Google Account"}
                       </p>
-                      <p className="text-[10px] text-[#8F9993]">
-                        Sign in to sync across devices
+                      <p className="truncate text-[10px] text-[#8F9993]">
+                        {user.email}
                       </p>
                     </div>
-                    {onRequestSignIn && (
-                      <button
-                        type="button"
-                        onClick={onRequestSignIn}
-                        className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[11px] font-bold text-[#0A0C0B]"
-                      >
-                        Sign in
-                      </button>
-                    )}
-                  </>
-                )}
-              </div>
+                  </div>
+                  {onSignOut && (
+                    <button
+                      type="button"
+                      onClick={onSignOut}
+                      className="flex shrink-0 items-center gap-1 rounded-full border border-white/12 px-2.5 py-1 text-[11px] font-semibold text-[#B0BAB4] hover:border-white/25 hover:text-white"
+                    >
+                      <LogOut className="h-3 w-3" />
+                      Sign out
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Manual PWA Refresh */}
               <button

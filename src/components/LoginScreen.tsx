@@ -5,11 +5,7 @@ import { Loader2 } from "lucide-react";
 import { signInWithPopup, signInWithRedirect } from "firebase/auth";
 import { auth, googleProvider } from "@/lib/firebase";
 
-interface LoginScreenProps {
-  onContinueAsGuest: () => void;
-}
-
-export function LoginScreen({ onContinueAsGuest }: LoginScreenProps) {
+export function LoginScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,14 +120,6 @@ export function LoginScreen({ onContinueAsGuest }: LoginScreenProps) {
                 {error}
               </p>
             )}
-
-            <button
-              type="button"
-              onClick={onContinueAsGuest}
-              className="pt-1 text-xs font-medium text-white/45 hover:text-white/80 transition-colors"
-            >
-              Continue offline without account
-            </button>
           </div>
         </div>
       </main>

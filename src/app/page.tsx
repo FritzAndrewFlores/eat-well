@@ -29,7 +29,6 @@ import { ToastBanner, ToastData } from "@/components/ToastBanner";
 
 export default function HomePage() {
   const [hydrated, setHydrated] = useState(false);
-  const [guestMode, setGuestMode] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>("today");
   const [selectedDate, setSelectedDate] = useState<string>(getTodayKey());
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -87,7 +86,7 @@ export default function HomePage() {
   // Resolve any unparsed Android share (e.g. https://share.gemini.google/...) without self-cancelling
   useEffect(() => {
     if (!hydrated || !authReady || syncing || !pendingRawShare) return;
-    if (!user && !guestMode) return;
+    if (!user) return;
     if (resolvingShareRef.current) return;
 
     resolvingShareRef.current = true;
@@ -124,7 +123,7 @@ export default function HomePage() {
         resolvingShareRef.current = false;
       }
     })();
-  }, [hydrated, authReady, syncing, user, guestMode, pendingRawShare, geminiApiKey]);
+  }, [hydrated, authReady, syncing, user, pendingRawShare, geminiApiKey]);
 
   const showToast = useCallback((message: string, onUndo?: () => void) => {
     setToast({ id: Date.now(), message, onUndo });
@@ -144,8 +143,8 @@ export default function HomePage() {
     );
   }
 
-  if (!user && !guestMode) {
-    return <LoginScreen onContinueAsGuest={() => setGuestMode(true)} />;
+  if (!user) {
+    return <LoginScreen />;
   }
 
   if (!profile.onboarded) {
@@ -235,13 +234,8 @@ export default function HomePage() {
           isOpen={coachOpen}
           user={user}
           onSignOut={async () => {
-            setGuestMode(false);
             setCoachOpen(false);
             await signOut();
-          }}
-          onRequestSignIn={() => {
-            setGuestMode(false);
-            setCoachOpen(false);
           }}
           onClose={() => setCoachOpen(false)}
         />
