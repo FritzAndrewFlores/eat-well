@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AppTab, FoodEntry, MealSlot } from "@/types/nutrition";
 import { getTodayKey } from "@/lib/nutrition-engine";
 import { buildAiHeaders } from "@/lib/api-client";
@@ -40,10 +40,14 @@ export default function HomePage() {
   const [coachOpen, setCoachOpen] = useState(false);
   const [customScheduleOpen, setCustomScheduleOpen] = useState(false);
   const [suggestionSlot, setSuggestionSlot] = useState<MealSlot | null>(null);
+  const [quickLogOpen, setQuickLogOpen] = useState(false);
+  const [quickLogLoading, setQuickLogLoading] = useState(false);
+  const [quickLogError, setQuickLogError] = useState<string | null>(null);
   const [quickLogPayload, setQuickLogPayload] =
     useState<QuickLogPayload | null>(null);
   const [pendingRawShare, setPendingRawShare] =
     useState<RawSharePayload | null>(null);
+  const resolvingShareRef = useRef(false);
   const [toast, setToast] = useState<ToastData | null>(null);
 
   const {
@@ -63,25 +67,35 @@ export default function HomePage() {
     const { payload, rawShare } = consumePendingQuickLog();
     if (payload) {
       setQuickLogPayload(payload);
+      setQuickLogError(null);
+      setQuickLogLoading(false);
+      setQuickLogOpen(true);
       setSelectedDate(getTodayKey());
       setActiveTab("today");
     } else if (rawShare) {
+      // Open the macro window immediately while resolving the shared Gemini link
       setPendingRawShare(rawShare);
+      setQuickLogPayload(null);
+      setQuickLogError(null);
+      setQuickLogLoading(true);
+      setQuickLogOpen(true);
       setSelectedDate(getTodayKey());
       setActiveTab("today");
     }
   }, []);
 
-  // Resolve any unparsed Android share (e.g. Gemini share URL or freeform text) once auth is ready
+  // Resolve any unparsed Android share (e.g. https://share.gemini.google/...) without self-cancelling
   useEffect(() => {
     if (!hydrated || !authReady || syncing || !pendingRawShare) return;
     if (!user && !guestMode) return;
+    if (resolvingShareRef.current) return;
 
-    let cancelled = false;
+    resolvingShareRef.current = true;
     const raw = pendingRawShare;
-    setPendingRawShare(null);
     clearPendingQuickLog();
-    setToast({ id: Date.now(), message: "Importing shared meal from Gemini..." });
+    setQuickLogOpen(true);
+    setQuickLogLoading(true);
+    setQuickLogError(null);
 
     (async () => {
       try {
@@ -91,31 +105,25 @@ export default function HomePage() {
           body: JSON.stringify(raw),
         });
         const data = await res.json();
-        if (cancelled) return;
         if (res.ok && data.meal) {
-          setToast(null);
           setQuickLogPayload(data.meal as QuickLogPayload);
+          setQuickLogError(null);
         } else {
-          setToast({
-            id: Date.now(),
-            message:
-              data.error ||
-              "Tap Copy on Gemini's reply, then tap Paste from Gemini.",
-          });
+          setQuickLogError(
+            data.error ||
+              "Could not read macros from that link. Tap Copy in Gemini, then Paste from Clipboard."
+          );
         }
       } catch {
-        if (!cancelled) {
-          setToast({
-            id: Date.now(),
-            message: "Tap Copy on Gemini's reply, then tap Paste from Gemini.",
-          });
-        }
+        setQuickLogError(
+          "Network error reading shared link. Tap Copy in Gemini, then Paste from Clipboard."
+        );
+      } finally {
+        setQuickLogLoading(false);
+        setPendingRawShare(null);
+        resolvingShareRef.current = false;
       }
     })();
-
-    return () => {
-      cancelled = true;
-    };
   }, [hydrated, authReady, syncing, user, guestMode, pendingRawShare, geminiApiKey]);
 
   const showToast = useCallback((message: string, onUndo?: () => void) => {
@@ -251,9 +259,16 @@ export default function HomePage() {
         />
 
         <QuickLogModal
+          isOpen={quickLogOpen}
+          loading={quickLogLoading}
+          error={quickLogError}
           payload={quickLogPayload}
           slots={currentLog.slots}
           entries={currentLog.entries}
+          onPayloadLoaded={(loaded) => {
+            setQuickLogPayload(loaded);
+            setQuickLogError(null);
+          }}
           onConfirm={(entry) => {
             const created = addFoodEntry(selectedDate, entry);
             const targetSlot = currentLog.slots.find(
@@ -264,7 +279,13 @@ export default function HomePage() {
               () => deleteFoodEntry(selectedDate, created.id)
             );
           }}
-          onClose={() => setQuickLogPayload(null)}
+          onClose={() => {
+            setQuickLogOpen(false);
+            setQuickLogLoading(false);
+            setQuickLogError(null);
+            setQuickLogPayload(null);
+            setPendingRawShare(null);
+          }}
         />
       </main>
     </div>

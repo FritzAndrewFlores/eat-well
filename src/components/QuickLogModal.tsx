@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, X } from "lucide-react";
+import { Check, ClipboardPaste, Loader2, X } from "lucide-react";
 import { FoodEntry, MealSlot } from "@/types/nutrition";
 import {
   findUpNextSlotId,
@@ -97,7 +97,6 @@ export function consumePendingQuickLog(): QuickLogConsumeResult {
       return { payload, rawShare: null };
     }
 
-    // Save raw share so page.tsx can resolve share links / freeform text via /api/ai/resolve-share
     const rawShare: RawSharePayload = {
       title: shareTitle || undefined,
       text: shareText || undefined,
@@ -144,17 +143,25 @@ export function clearPendingQuickLog(): void {
 }
 
 interface QuickLogModalProps {
+  isOpen: boolean;
+  loading?: boolean;
+  error?: string | null;
   payload: QuickLogPayload | null;
   slots: MealSlot[];
   entries: FoodEntry[];
+  onPayloadLoaded?: (payload: QuickLogPayload) => void;
   onConfirm: (entry: Omit<FoodEntry, "id" | "loggedAt">) => void;
   onClose: () => void;
 }
 
 export function QuickLogModal({
+  isOpen,
+  loading = false,
+  error = null,
   payload,
   slots,
   entries,
+  onPayloadLoaded,
   onConfirm,
   onClose,
 }: QuickLogModalProps) {
@@ -164,16 +171,21 @@ export function QuickLogModal({
   const [fat, setFat] = useState("0");
   const [fiber, setFiber] = useState("0");
   const [slotId, setSlotId] = useState("");
+  const [pasteErr, setPasteErr] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!payload) return;
+    const upNextId = findUpNextSlotId(slots, entries);
+    if (!payload) {
+      setSlotId(upNextId || slots[0]?.id || "");
+      return;
+    }
+    setPasteErr(null);
     setName(payload.name);
     setProtein(String(payload.protein));
     setCarbs(String(payload.carbs));
     setFat(String(payload.fat));
     setFiber(String(payload.fiber));
 
-    // Match optional slot hint (by role or label), otherwise pick current Up Next slot
     const hint = payload.slotHint;
     const matched = hint
       ? slots.find(
@@ -182,11 +194,10 @@ export function QuickLogModal({
             s.label.toLowerCase().includes(hint)
         )
       : undefined;
-    const upNextId = findUpNextSlotId(slots, entries);
     setSlotId(matched?.id || upNextId || slots[0]?.id || "");
   }, [payload, slots, entries]);
 
-  if (!payload) return null;
+  if (!isOpen) return null;
 
   const p = Math.max(0, Math.round(Number(protein) || 0));
   const c = Math.max(0, Math.round(Number(carbs) || 0));
@@ -216,6 +227,21 @@ export function QuickLogModal({
     onClose();
   };
 
+  const handleClipboardFallback = async () => {
+    setPasteErr(null);
+    try {
+      const clip = await navigator.clipboard.readText();
+      const parsed = parseGeminiMealText(clip);
+      if (parsed) {
+        onPayloadLoaded?.(parsed);
+      } else {
+        setPasteErr("No macros detected in clipboard. Copy Gemini's reply first.");
+      }
+    } catch {
+      setPasteErr("Clipboard access blocked — enter values directly below.");
+    }
+  };
+
   return (
     <div className="anim-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center">
       <div className="anim-sheet w-full max-w-[440px] rounded-t-[30px] sm:rounded-[30px] border border-white/10 bg-[#111412] p-5 shadow-2xl space-y-4">
@@ -225,7 +251,9 @@ export function QuickLogModal({
             <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8F9993]">
               1 Log from Gemini
             </p>
-            <h2 className="text-lg font-bold text-white">Confirm Meal</h2>
+            <h2 className="text-lg font-bold text-white">
+              {loading ? "Importing Macros..." : "Confirm Meal"}
+            </h2>
           </div>
           <button
             type="button"
@@ -237,97 +265,148 @@ export function QuickLogModal({
           </button>
         </div>
 
-        {/* Meal Name */}
-        <label className="block">
-          <span className="text-[10px] font-medium text-[#8F9993]">Meal</span>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="mt-1 w-full rounded-xl border border-white/10 bg-[#0A0C0B] px-3 py-2.5 text-sm font-bold text-white focus:border-white/30 focus:outline-none"
-          />
-        </label>
-
-        {/* Reconciled Calorie Summary + Macro Grid */}
-        <div className="rounded-2xl border border-white/8 bg-[#0A0C0B] p-3.5 space-y-3">
-          <div className="flex items-baseline justify-between tabular-nums">
-            <span className="text-xs font-medium text-[#8F9993]">Total</span>
-            <div className="flex items-baseline gap-1">
-              <span className="text-2xl font-bold text-white">
-                {kcal.toLocaleString()}
-              </span>
-              <span className="text-xs font-medium text-[#8F9993]">kcal</span>
-            </div>
+        {loading ? (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-2xl border border-white/8 bg-[#0A0C0B] py-12 text-center">
+            <Loader2 className="h-7 w-7 animate-spin text-white" />
+            <p className="text-xs font-semibold text-[#D7DFDA]">
+              Reading shared meal from Gemini...
+            </p>
           </div>
-
-          <div className="grid grid-cols-4 gap-2">
-            {[
-              { label: "Protein", val: protein, set: setProtein, color: "text-[#34C77B]" },
-              { label: "Carbs", val: carbs, set: setCarbs, color: "text-[#E5B43B]" },
-              { label: "Fat", val: fat, set: setFat, color: "text-[#E05D5D]" },
-              { label: "Fiber", val: fiber, set: setFiber, color: "text-[#9EA856]" },
-            ].map((m) => (
-              <label key={m.label} className="block">
-                <span className={`text-[10px] font-semibold ${m.color}`}>
-                  {m.label} (g)
-                </span>
-                <input
-                  type="number"
-                  min={0}
-                  max={800}
-                  value={m.val}
-                  onChange={(e) => m.set(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-white/10 bg-[#141715] px-2.5 py-2 text-xs font-bold text-white tabular-nums focus:border-white/30 focus:outline-none"
-                />
-              </label>
-            ))}
-          </div>
-        </div>
-
-        {/* Eating Window Selector */}
-        <div>
-          <span className="block mb-2 text-[10px] font-medium text-[#8F9993]">
-            Eating Window
-          </span>
-          <div className="grid grid-cols-2 gap-1.5">
-            {slots.map((slot) => {
-              const selected = slotId === slot.id;
-              return (
+        ) : (
+          <>
+            {(error || pasteErr) && (
+              <div className="space-y-2 rounded-2xl border border-white/12 bg-[#0A0C0B] p-3">
+                <p className="text-xs text-[#D7DFDA]">{pasteErr || error}</p>
                 <button
-                  key={slot.id}
                   type="button"
-                  onClick={() => setSlotId(slot.id)}
-                  className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition-colors ${
-                    selected
-                      ? "border-white bg-white text-[#0A0C0B]"
-                      : "border-white/10 bg-[#0A0C0B] text-white hover:border-white/25"
-                  }`}
+                  onClick={() => void handleClipboardFallback()}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white py-2 text-xs font-bold text-[#0A0C0B]"
                 >
-                  <span className="truncate text-xs font-bold">
-                    {slot.label}
-                  </span>
-                  <span
-                    className={`ml-1.5 shrink-0 text-[10px] tabular-nums ${
-                      selected ? "text-[#0A0C0B]/70" : "text-[#8F9993]"
-                    }`}
-                  >
-                    {formatTime12h(slot.time)}
-                  </span>
+                  <ClipboardPaste className="h-3.5 w-3.5" />
+                  Paste from Clipboard
                 </button>
-              );
-            })}
-          </div>
-        </div>
+              </div>
+            )}
 
-        {/* 1-Tap Log CTA */}
-        <button
-          type="button"
-          onClick={handleSave}
-          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-3.5 text-sm font-bold text-[#0A0C0B] transition active:scale-[0.98]"
-        >
-          <Check className="h-4 w-4" />
-          Log Meal
-        </button>
+            {/* Meal Name */}
+            <label className="block">
+              <span className="text-[10px] font-medium text-[#8F9993]">
+                Meal
+              </span>
+              <input
+                type="text"
+                value={name}
+                placeholder="Meal name"
+                onChange={(e) => setName(e.target.value)}
+                className="mt-1 w-full rounded-xl border border-white/10 bg-[#0A0C0B] px-3 py-2.5 text-sm font-bold text-white focus:border-white/30 focus:outline-none"
+              />
+            </label>
+
+            {/* Reconciled Calorie Summary + Macro Grid */}
+            <div className="rounded-2xl border border-white/8 bg-[#0A0C0B] p-3.5 space-y-3">
+              <div className="flex items-baseline justify-between tabular-nums">
+                <span className="text-xs font-medium text-[#8F9993]">Total</span>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-2xl font-bold text-white">
+                    {kcal.toLocaleString()}
+                  </span>
+                  <span className="text-xs font-medium text-[#8F9993]">
+                    kcal
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-2">
+                {[
+                  {
+                    label: "Protein",
+                    val: protein,
+                    set: setProtein,
+                    color: "text-[#34C77B]",
+                  },
+                  {
+                    label: "Carbs",
+                    val: carbs,
+                    set: setCarbs,
+                    color: "text-[#E5B43B]",
+                  },
+                  {
+                    label: "Fat",
+                    val: fat,
+                    set: setFat,
+                    color: "text-[#E05D5D]",
+                  },
+                  {
+                    label: "Fiber",
+                    val: fiber,
+                    set: setFiber,
+                    color: "text-[#9EA856]",
+                  },
+                ].map((m) => (
+                  <label key={m.label} className="block">
+                    <span className={`text-[10px] font-semibold ${m.color}`}>
+                      {m.label} (g)
+                    </span>
+                    <input
+                      type="number"
+                      min={0}
+                      max={800}
+                      value={m.val}
+                      onChange={(e) => m.set(e.target.value)}
+                      className="mt-1 w-full rounded-xl border border-white/10 bg-[#141715] px-2.5 py-2 text-xs font-bold text-white tabular-nums focus:border-white/30 focus:outline-none"
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Eating Window Selector */}
+            <div>
+              <span className="block mb-2 text-[10px] font-medium text-[#8F9993]">
+                Eating Window
+              </span>
+              <div className="grid grid-cols-2 gap-1.5">
+                {slots.map((slot) => {
+                  const selected = slotId === slot.id;
+                  return (
+                    <button
+                      key={slot.id}
+                      type="button"
+                      onClick={() => setSlotId(slot.id)}
+                      className={`flex items-center justify-between rounded-xl border px-3 py-2 text-left transition-colors ${
+                        selected
+                          ? "border-white bg-white text-[#0A0C0B]"
+                          : "border-white/10 bg-[#0A0C0B] text-white hover:border-white/25"
+                      }`}
+                    >
+                      <span className="truncate text-xs font-bold">
+                        {slot.label}
+                      </span>
+                      <span
+                        className={`ml-1.5 shrink-0 text-[10px] tabular-nums ${
+                          selected ? "text-[#0A0C0B]/70" : "text-[#8F9993]"
+                        }`}
+                      >
+                        {formatTime12h(slot.time)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 1-Tap Log CTA */}
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={kcal <= 0}
+              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-3.5 text-sm font-bold text-[#0A0C0B] transition active:scale-[0.98] disabled:opacity-40"
+            >
+              <Check className="h-4 w-4" />
+              Log Meal
+            </button>
+          </>
+        )}
       </div>
     </div>
   );

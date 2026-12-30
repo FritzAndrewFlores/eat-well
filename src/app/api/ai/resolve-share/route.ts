@@ -1,3 +1,4 @@
+import https from "node:https";
 import { NextResponse } from "next/server";
 import { guardAiRequest } from "@/lib/api-auth";
 import { generateStructuredJson, hasAnyAiProvider } from "@/lib/ai-router";
@@ -11,33 +12,9 @@ const EXTRACT_CONTRACT = `{
   "fiber": 3
 }`;
 
-function stripHtmlToText(html: string): string {
-  // Pull meta description / og:description too (many share pages put the snippet there)
-  const metaMatches = [
-    ...html.matchAll(
-      /<meta[^>]+(?:name|property)=["'](?:description|og:description|twitter:description|og:title)["'][^>]+content=["']([^"']+)["']/gi
-    ),
-    ...html.matchAll(
-      /<meta[^>]+content=["']([^"']+)["'][^>]+(?:name|property)=["'](?:description|og:description|twitter:description|og:title)["']/gi
-    ),
-  ].map((m) => m[1]);
-
-  const bodyText = html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, "\n")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&times;/gi, "×")
-    .replace(/&amp;/gi, "&")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-
-  return [...metaMatches, bodyText].filter(Boolean).join("\n").slice(0, 12000);
-}
-
 const ALLOWED_SHARE_HOSTS = [
+  "gemini.google",
+  "share.gemini.google",
   "gemini.google.com",
   "g.co",
   "search.app",
@@ -56,6 +33,152 @@ function isAllowedShareUrl(rawUrl: string): boolean {
   }
 }
 
+/**
+ * Node https requester with 128KB maxHeaderSize (Gemini share pages send >16KB CSP/Cookie headers,
+ * which overflows standard Node undici fetch).
+ */
+function httpsRequestLargeHeaders(
+  urlStr: string,
+  opts: {
+    method?: "GET" | "POST";
+    headers?: Record<string, string>;
+    body?: string;
+  } = {},
+  redirectsLeft = 5
+): Promise<{ status: number; finalUrl: string; body: string }> {
+  return new Promise((resolve, reject) => {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(urlStr);
+    } catch (e) {
+      reject(e);
+      return;
+    }
+
+    const req = https.request(
+      {
+        method: opts.method || "GET",
+        hostname: parsedUrl.hostname,
+        path: parsedUrl.pathname + parsedUrl.search,
+        maxHeaderSize: 131072,
+        timeout: 9000,
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/126.0 Safari/537.36",
+          Accept: "text/html,application/xhtml+xml,*/*",
+          ...(opts.headers || {}),
+        },
+      },
+      (res) => {
+        const code = res.statusCode || 0;
+        if (
+          code >= 300 &&
+          code < 400 &&
+          res.headers.location &&
+          redirectsLeft > 0
+        ) {
+          const nextUrl = new URL(res.headers.location, urlStr).toString();
+          res.resume();
+          if (!isAllowedShareUrl(nextUrl)) {
+            reject(new Error("Redirected to non-whitelisted host"));
+            return;
+          }
+          resolve(httpsRequestLargeHeaders(nextUrl, {}, redirectsLeft - 1));
+          return;
+        }
+
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () =>
+          resolve({
+            status: code,
+            finalUrl: urlStr,
+            body: Buffer.concat(chunks).toString("utf8"),
+          })
+        );
+      }
+    );
+
+    req.on("timeout", () => {
+      req.destroy(new Error("Share fetch timeout"));
+    });
+    req.on("error", reject);
+    if (opts.body) req.write(opts.body);
+    req.end();
+  });
+}
+
+function collectStringsFromNestedJson(node: unknown, out: string[]): void {
+  if (typeof node === "string") {
+    if (node.length >= 4 && !node.startsWith("https://lh3.")) {
+      out.push(node);
+    }
+    return;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      collectStringsFromNestedJson(item, out);
+    }
+  }
+}
+
+/**
+ * Resolves a public Gemini share URL (`https://share.gemini.google/...` -> `gemini.google.com/share/<id>`)
+ * and fetches the shared turn text via Gemini's public `ujx1Bf` RPC.
+ */
+async function fetchGeminiShareTranscript(shareUrl: string): Promise<string> {
+  const { finalUrl, body } = await httpsRequestLargeHeaders(shareUrl);
+  const finalParsed = new URL(finalUrl);
+  const shareMatch = finalParsed.pathname.match(/\/share\/([a-zA-Z0-9_-]+)/);
+  if (!shareMatch) return "";
+
+  const shareId = shareMatch[1];
+  const bl = body.match(/"cfb2h":"([^"]+)"/)?.[1] || "";
+
+  const fReq = JSON.stringify([
+    [["ujx1Bf", JSON.stringify([null, shareId]), null, "generic"]],
+  ]);
+  const rpcUrl = `https://gemini.google.com/_/BardChatUi/data/batchexecute?rpcids=ujx1Bf&source-path=%2Fshare%2F${encodeURIComponent(
+    shareId
+  )}${bl ? `&bl=${encodeURIComponent(bl)}` : ""}&rt=c`;
+
+  const rpcRes = await httpsRequestLargeHeaders(rpcUrl, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+    },
+    body: `f.req=${encodeURIComponent(fReq)}&`,
+  });
+
+  if (rpcRes.status < 200 || rpcRes.status >= 300) return "";
+
+  const wrbLine = rpcRes.body
+    .split("\n")
+    .find((l) => l.trim().startsWith('[["wrb.fr"'));
+  if (!wrbLine) return "";
+
+  const outer = JSON.parse(wrbLine) as Array<[string, string, string | null]>;
+  const payloadJsonStr = outer?.[0]?.[2];
+  if (!payloadJsonStr) return "";
+
+  const nested = JSON.parse(payloadJsonStr) as unknown;
+  const strings: string[] = [];
+  collectStringsFromNestedJson(nested, strings);
+
+  // Put longest markdown response chunks first so full response + quicklog link is prioritized
+  const richChunks = strings
+    .filter(
+      (s) =>
+        s.includes("quicklog=") ||
+        s.includes("Total") ||
+        s.includes("Protein") ||
+        s.includes("kcal")
+    )
+    .sort((a, b) => b.length - a.length);
+
+  return (richChunks.length > 0 ? richChunks : strings).join("\n\n");
+}
+
 export async function POST(req: Request) {
   try {
     const blocked = await guardAiRequest(req);
@@ -72,16 +195,6 @@ export async function POST(req: Request) {
       .join("\n")
       .trim();
 
-    console.info(
-      "[resolve-share] payload preview:",
-      JSON.stringify({
-        title: (body.title || "").slice(0, 80),
-        url: (body.url || "").slice(0, 140),
-        textLen: (body.text || "").length,
-        textHead: (body.text || "").slice(0, 240),
-      })
-    );
-
     if (!rawCombined) {
       return NextResponse.json(
         { error: "Empty share payload." },
@@ -89,45 +202,36 @@ export async function POST(req: Request) {
       );
     }
 
-    // 1. Try local deterministic parser first
+    // 1. Fast local deterministic parser if text/URL already contains macros
     const direct = parseGeminiMealText(rawCombined, body.title);
     if (direct) {
       return NextResponse.json({ meal: direct, source: "local" });
     }
 
-    // 2. If Android Gemini shared a public link (g.co/gemini/share, gemini.google.com/share, search.app), fetch it
+    // 2. Resolve public Gemini share link (`https://share.gemini.google/...`, `g.co`, etc.)
     let candidateText = rawCombined;
     const urlMatches = rawCombined.match(/https?:\/\/[^\s)>"'\]]+/gi) || [];
     const shareLink = urlMatches.find(isAllowedShareUrl);
 
     if (shareLink) {
       try {
-        const res = await fetch(shareLink, {
-          redirect: "follow",
-          headers: {
-            "User-Agent":
-              "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36",
-            Accept: "text/html,application/xhtml+xml",
-          },
-          signal: AbortSignal.timeout(8000),
-        });
-        if (res.ok) {
-          const html = await res.text();
-          const extracted = stripHtmlToText(html);
-          const fromPage = parseGeminiMealText(extracted, body.title);
-          if (fromPage) {
-            return NextResponse.json({ meal: fromPage, source: "share_url" });
+        const transcript = await fetchGeminiShareTranscript(shareLink);
+        if (transcript) {
+          const fromShare = parseGeminiMealText(transcript, body.title);
+          if (fromShare) {
+            return NextResponse.json({
+              meal: fromShare,
+              source: "gemini_share",
+            });
           }
-          if (extracted.length > 40) {
-            candidateText = `${rawCombined}\n\n${extracted.slice(0, 5000)}`;
-          }
+          candidateText = transcript;
         }
       } catch (fetchErr) {
-        console.warn("[resolve-share] link fetch failed:", fetchErr);
+        console.warn("[resolve-share] Gemini share fetch failed:", fetchErr);
       }
     }
 
-    // 3. If text has food/nutrition content (not just a bare opaque URL), use fast Groq text LLM to extract macros
+    // 3. Fallback: if we have readable meal prose without structured macros, extract via fast Groq text LLM
     const strippedUrls = candidateText.replace(/https?:\/\/\S+/g, "").trim();
     if (strippedUrls.length >= 4 && hasAnyAiProvider(req, false)) {
       const result = await generateStructuredJson<{
@@ -145,13 +249,18 @@ export async function POST(req: Request) {
       const p = Math.max(0, Math.round(Number(result.data.protein) || 0));
       const c = Math.max(0, Math.round(Number(result.data.carbs) || 0));
       const f = Math.max(0, Math.round(Number(result.data.fat) || 0));
-      const fib = Math.min(c, Math.max(0, Math.round(Number(result.data.fiber) || 0)));
+      const fib = Math.min(
+        c,
+        Math.max(0, Math.round(Number(result.data.fiber) || 0))
+      );
       const calories = p * 4 + c * 4 + f * 9;
 
       if (calories > 0) {
         return NextResponse.json({
           meal: {
-            name: (result.data.name || body.title || "Gemini Meal").trim().slice(0, 80),
+            name: (result.data.name || body.title || "Gemini Meal")
+              .trim()
+              .slice(0, 80),
             protein: p,
             carbs: c,
             fat: f,
@@ -165,16 +274,15 @@ export async function POST(req: Request) {
 
     return NextResponse.json(
       {
-        error: shareLink
-          ? "Gemini shared a link without readable text — tap Copy on Gemini's reply, then tap Paste from Gemini."
-          : "Could not read macros from shared content — tap Copy in Gemini, then Paste from Gemini.",
+        error:
+          "Could not extract macros from that link. Tap Copy on Gemini's reply, then tap Paste from Clipboard below.",
       },
       { status: 422 }
     );
   } catch (err) {
     console.error("resolve-share error:", err);
     return NextResponse.json(
-      { error: "Failed to resolve shared meal." },
+      { error: "Failed to import shared meal." },
       { status: 500 }
     );
   }
