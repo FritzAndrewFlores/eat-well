@@ -15,6 +15,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { BottomSheet } from "@/components/BottomSheet";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import { buildAiHeaders } from "@/lib/api-client";
 import { parseGeminiMealText } from "@/lib/gemini-parser";
@@ -168,8 +169,6 @@ export function FoodScannerModal({
         item.alt.toLowerCase().includes(q)
     ).slice(0, 20);
   }, [dbQuery]);
-
-  if (!isOpen) return null;
 
   const activeSlot =
     slots.find((s) => s.id === slotId) || slots[0];
@@ -365,8 +364,11 @@ export function FoodScannerModal({
     (Number(manualF) || 0) * 9;
 
   return (
-    <div className="anim-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center">
-      <div className="anim-sheet w-full max-w-[440px] max-h-[90dvh] overflow-y-auto rounded-t-[30px] sm:rounded-[30px] border border-white/10 bg-[#111412] p-5 shadow-2xl">
+    <BottomSheet
+      isOpen={isOpen}
+      onClose={resetAndClose}
+      panelClassName="px-5 pb-5 pt-1 max-h-[90dvh] overflow-y-auto"
+    >
         {/* Header */}
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white">
@@ -1053,7 +1055,6 @@ export function FoodScannerModal({
             )}
           </div>
         )}
-      </div>
-    </div>
+    </BottomSheet>
   );
 }

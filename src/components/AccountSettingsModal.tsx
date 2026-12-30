@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import type { User } from "firebase/auth";
+import { BottomSheet } from "@/components/BottomSheet";
 import { forceRefreshPwa } from "@/components/PwaUpdatePrompt";
 
 interface AccountSettingsModalProps {
@@ -32,13 +33,14 @@ export function AccountSettingsModal({
   const [signingOut, setSigningOut] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
-  if (!isOpen) return null;
-
   const initial = (user.displayName || user.email || "U")[0].toUpperCase();
 
   return (
-    <div className="anim-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center">
-      <div className="anim-sheet w-full max-w-[440px] rounded-t-[30px] sm:rounded-[30px] border border-white/10 bg-[#111412] p-5 shadow-2xl space-y-4">
+    <BottomSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      panelClassName="px-5 pb-5 pt-1 space-y-4 max-h-[88dvh] overflow-y-auto"
+    >
         {/* Header */}
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white">Account &amp; Settings</h2>
@@ -147,7 +149,6 @@ export function AccountSettingsModal({
           <LogOut className="h-4 w-4" />
           {signingOut ? "Signing out..." : "Sign Out"}
         </button>
-      </div>
-    </div>
+    </BottomSheet>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, Trash2, X } from "lucide-react";
+import { BottomSheet } from "@/components/BottomSheet";
 import { FoodEntry, MealSlot } from "@/types/nutrition";
 import { formatTime12h } from "@/lib/nutrition-engine";
 
@@ -46,14 +47,17 @@ export function EditFoodModal({
     setFiber(String(entry.fiber));
   }, [entry]);
 
-  if (!entry) return null;
+  const lastEntryRef = useRef<FoodEntry | null>(entry);
+  if (entry) lastEntryRef.current = entry;
+  const activeEntry = entry || lastEntryRef.current;
 
   const applyMultiplier = (mult: number) => {
+    if (!activeEntry) return;
     setMultiplier(mult);
-    const p = Math.round(entry.protein * mult);
-    const c = Math.round(entry.carbs * mult);
-    const f = Math.round(entry.fat * mult);
-    const fib = Math.round(entry.fiber * mult);
+    const p = Math.round(activeEntry.protein * mult);
+    const c = Math.round(activeEntry.carbs * mult);
+    const f = Math.round(activeEntry.fat * mult);
+    const fib = Math.round(activeEntry.fiber * mult);
     const cal = p * 4 + c * 4 + f * 9;
     setProtein(String(p));
     setCarbs(String(c));
@@ -63,6 +67,7 @@ export function EditFoodModal({
   };
 
   const handleSave = () => {
+    if (!activeEntry) return;
     const p = Math.max(0, Math.round(Number(protein) || 0));
     const c = Math.max(0, Math.round(Number(carbs) || 0));
     const f = Math.max(0, Math.round(Number(fat) || 0));
@@ -72,9 +77,9 @@ export function EditFoodModal({
         ? Math.max(0, Math.round(Number(calories) || 0))
         : p * 4 + c * 4 + f * 9;
 
-    onSave(entry.id, {
-      name: name.trim() || entry.name,
-      slotId: slotId || entry.slotId,
+    onSave(activeEntry.id, {
+      name: name.trim() || activeEntry.name,
+      slotId: slotId || activeEntry.slotId,
       calories: cal,
       protein: p,
       carbs: c,
@@ -85,8 +90,13 @@ export function EditFoodModal({
   };
 
   return (
-    <div className="anim-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center">
-      <div className="anim-sheet w-full max-w-[440px] max-h-[90dvh] overflow-y-auto rounded-t-[30px] sm:rounded-[30px] border border-white/10 bg-[#111412] p-5 shadow-2xl space-y-4">
+    <BottomSheet
+      isOpen={Boolean(entry)}
+      onClose={onClose}
+      panelClassName="px-5 pb-5 pt-1 max-h-[90dvh] overflow-y-auto space-y-4"
+    >
+      {activeEntry && (
+        <>
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white">Edit Meal</h2>
           <button
@@ -202,7 +212,7 @@ export function EditFoodModal({
           <button
             type="button"
             onClick={() => {
-              onDelete(entry.id);
+              onDelete(activeEntry.id);
               onClose();
             }}
             aria-label="Delete meal"
@@ -219,7 +229,8 @@ export function EditFoodModal({
             Save Changes
           </button>
         </div>
-      </div>
-    </div>
+        </>
+      )}
+    </BottomSheet>
   );
 }

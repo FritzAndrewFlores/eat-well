@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Clock, Loader2, Sparkles, X } from "lucide-react";
+import { BottomSheet } from "@/components/BottomSheet";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import { buildAiHeaders } from "@/lib/api-client";
 import { getEffectiveDayTargets } from "@/lib/nutrition-engine";
@@ -26,8 +27,6 @@ export function CustomScheduleSheet({
   const [gymTime, setGymTime] = useState(log.gymTime || "12:00");
   const [isRestDay, setIsRestDay] = useState(log.isRestDay);
   const [loading, setLoading] = useState(false);
-
-  if (!isOpen) return null;
 
   const handleApply = async () => {
     setLoading(true);
@@ -70,8 +69,11 @@ export function CustomScheduleSheet({
   };
 
   return (
-    <div className="anim-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center">
-      <div className="anim-sheet w-full max-w-[440px] rounded-t-[30px] sm:rounded-[30px] border border-white/10 bg-[#111412] p-5 shadow-2xl space-y-4">
+    <BottomSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      panelClassName="px-5 pb-5 pt-1 space-y-4 max-h-[88dvh] overflow-y-auto"
+    >
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-white">
@@ -143,7 +145,6 @@ export function CustomScheduleSheet({
           )}
           {loading ? "Recalculating Schedule..." : "Apply & Recalculate Macros"}
         </button>
-      </div>
-    </div>
+    </BottomSheet>
   );
 }

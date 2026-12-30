@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Check, ClipboardPaste, Loader2, X } from "lucide-react";
+import { BottomSheet } from "@/components/BottomSheet";
 import { FoodEntry, MealSlot } from "@/types/nutrition";
 import {
   findUpNextSlotId,
@@ -197,8 +198,6 @@ export function QuickLogModal({
     setSlotId(matched?.id || upNextId || slots[0]?.id || "");
   }, [payload, slots, entries]);
 
-  if (!isOpen) return null;
-
   const p = Math.max(0, Math.round(Number(protein) || 0));
   const c = Math.max(0, Math.round(Number(carbs) || 0));
   const f = Math.max(0, Math.round(Number(fat) || 0));
@@ -243,8 +242,11 @@ export function QuickLogModal({
   };
 
   return (
-    <div className="anim-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center">
-      <div className="anim-sheet w-full max-w-[440px] rounded-t-[30px] sm:rounded-[30px] border border-white/10 bg-[#111412] p-5 shadow-2xl space-y-4">
+    <BottomSheet
+      isOpen={isOpen}
+      onClose={handleDismiss}
+      panelClassName="px-5 pb-5 pt-1 space-y-4 max-h-[90dvh] overflow-y-auto"
+    >
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
@@ -407,7 +409,6 @@ export function QuickLogModal({
             </button>
           </>
         )}
-      </div>
-    </div>
+    </BottomSheet>
   );
 }

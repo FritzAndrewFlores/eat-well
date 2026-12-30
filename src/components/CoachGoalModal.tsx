@@ -8,6 +8,7 @@ import {
   Info,
   X,
 } from "lucide-react";
+import { BottomSheet } from "@/components/BottomSheet";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import {
   calculateMacroPercentages,
@@ -91,8 +92,6 @@ export function CoachGoalModal({
     setDietaryNotes(profile.dietaryNotes);
   }, [isOpen, profile]);
 
-  if (!isOpen) return null;
-
   const numAge = Math.max(12, Math.min(100, Number(age) || 24));
   const numHeight = Math.max(100, Math.min(250, Number(heightCm) || 170));
   const numWeight = Math.max(30, Math.min(250, Number(weightKg) || 65));
@@ -162,10 +161,13 @@ export function CoachGoalModal({
   };
 
   return (
-    <div className="anim-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center">
-      <div className="anim-sheet flex w-full max-w-[440px] max-h-[90dvh] flex-col overflow-hidden rounded-t-[30px] sm:rounded-[30px] border border-white/10 bg-[#111412] shadow-2xl">
+    <BottomSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      panelClassName="flex max-h-[90dvh] flex-col overflow-hidden"
+    >
         {/* Pinned Header + Live Macro Strip */}
-        <div className="shrink-0 space-y-3 border-b border-white/[0.06] bg-[#111412] px-5 pt-4 pb-3.5">
+        <div className="shrink-0 space-y-3 border-b border-white/[0.06] bg-[#111412] px-5 pt-2 pb-3.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <h2 className="text-lg font-bold text-white">Routine Coach</h2>
@@ -617,7 +619,6 @@ export function CoachGoalModal({
             Apply Goal &amp; Rebuild Schedules
           </button>
         </div>
-      </div>
-    </div>
+    </BottomSheet>
   );
 }

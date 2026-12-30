@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, X } from "lucide-react";
+import { BottomSheet } from "@/components/BottomSheet";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import { buildAiHeaders } from "@/lib/api-client";
 import { formatTime12h } from "@/lib/nutrition-engine";
@@ -104,23 +105,35 @@ export function SlotSuggestionModal({
     };
   }, [slot, selectedDate, geminiApiKey, profile.goal, profile.dietaryNotes]);
 
-  if (!slot || !effectiveBudget) return null;
+  const lastSlotRef = useRef(slot);
+  const lastBudgetRef = useRef(effectiveBudget);
+  if (slot && effectiveBudget) {
+    lastSlotRef.current = slot;
+    lastBudgetRef.current = effectiveBudget;
+  }
+  const activeSlot = slot || lastSlotRef.current;
+  const activeBudget = effectiveBudget || lastBudgetRef.current;
 
   return (
-    <div className="anim-backdrop fixed inset-0 z-50 flex items-end justify-center bg-black/80 sm:items-center">
-      <div className="anim-sheet w-full max-w-[440px] max-h-[85dvh] overflow-y-auto rounded-t-[30px] sm:rounded-[30px] border border-white/10 bg-[#111412] p-5 shadow-2xl space-y-4">
+    <BottomSheet
+      isOpen={Boolean(slot && effectiveBudget)}
+      onClose={onClose}
+      panelClassName="px-5 pb-5 pt-1 max-h-[85dvh] overflow-y-auto space-y-4"
+    >
+      {activeSlot && activeBudget && (
+        <>
         {/* Clean Monochrome Header */}
         <div className="flex items-start justify-between gap-2">
           <div>
             <h2 className="text-lg font-bold text-white">
-              {formatTime12h(slot.time)} · {slot.label}
+              {formatTime12h(activeSlot.time)} · {activeSlot.label}
             </h2>
             <p className="mt-0.5 text-xs text-[#8F9993] tabular-nums">
               <span className="font-semibold text-[#D7DFDA]">
-                {effectiveBudget.calories} kcal
+                {activeBudget.calories} kcal
               </span>{" "}
-              · {effectiveBudget.protein}P · {effectiveBudget.carbs}C ·{" "}
-              {effectiveBudget.fat}F
+              · {activeBudget.protein}P · {activeBudget.carbs}C ·{" "}
+              {activeBudget.fat}F
             </p>
           </div>
           <button
@@ -182,7 +195,7 @@ export function SlotSuggestionModal({
                     type="button"
                     onClick={() => {
                       addFoodEntry(selectedDate, {
-                        slotId: slot.id,
+                        slotId: activeSlot.id,
                         name: s.name,
                         calories: s.calories,
                         protein: s.protein,
@@ -203,7 +216,8 @@ export function SlotSuggestionModal({
             ))}
           </div>
         )}
-      </div>
-    </div>
+        </>
+      )}
+    </BottomSheet>
   );
 }
