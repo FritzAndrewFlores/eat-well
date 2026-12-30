@@ -27,15 +27,18 @@ import {
   GOAL_META,
   timeToMinutes,
 } from "@/lib/nutrition-engine";
+import type { User } from "firebase/auth";
 import { ConcentricRing } from "./ConcentricRing";
 import { FoodEntry, MealSlot } from "@/types/nutrition";
 
 interface TodayViewProps {
   selectedDate: string;
+  user: User;
   onChangeDate: (date: string) => void;
   onOpenScannerForSlot: (slotId?: string) => void;
   onOpenScheduleSheet: () => void;
   onOpenCoach: () => void;
+  onOpenAccount: () => void;
   onRequestSlotSuggestions: (slot: MealSlot) => void;
   onEditFoodEntry: (entry: FoodEntry) => void;
   onNotify: (message: string, onUndo?: () => void) => void;
@@ -43,10 +46,12 @@ interface TodayViewProps {
 
 export function TodayView({
   selectedDate,
+  user,
   onChangeDate,
   onOpenScannerForSlot,
   onOpenScheduleSheet,
   onOpenCoach,
+  onOpenAccount,
   onRequestSlotSuggestions,
   onEditFoodEntry,
   onNotify,
@@ -276,22 +281,40 @@ export function TodayView({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={onOpenScheduleSheet}
             title="Switch gym schedule"
-            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/10 bg-[#141715] text-[#D7DFDA] hover:border-white/20"
+            className="flex h-9 w-9 items-center justify-center rounded-2xl border border-white/10 bg-[#141715] text-[#D7DFDA] hover:border-white/20"
           >
             <Clock className="h-4 w-4" />
           </button>
           <button
             type="button"
             onClick={onOpenCoach}
-            title="Goal & AI Settings"
-            className="flex h-10 w-10 items-center justify-center rounded-2xl border border-white/10 bg-[#141715] text-[#D7DFDA] hover:border-white/20"
+            title="Routine Coach"
+            className="flex h-9 w-9 items-center justify-center rounded-2xl border border-white/10 bg-[#141715] text-[#D7DFDA] hover:border-white/20"
           >
             <Settings2 className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenAccount}
+            title="Account & Settings"
+            aria-label="Account & Settings"
+            className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-[#141715] text-xs font-bold text-white hover:border-white/30 transition-colors"
+          >
+            {user.photoURL ? (
+              <img
+                src={user.photoURL}
+                alt={user.displayName || "Account"}
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              (user.displayName || user.email || "U")[0].toUpperCase()
+            )}
           </button>
         </div>
       </header>

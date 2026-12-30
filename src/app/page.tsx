@@ -16,6 +16,7 @@ import { MealsView } from "@/components/MealsView";
 import { FoodScannerModal } from "@/components/FoodScannerModal";
 import { EditFoodModal } from "@/components/EditFoodModal";
 import { CoachGoalModal } from "@/components/CoachGoalModal";
+import { AccountSettingsModal } from "@/components/AccountSettingsModal";
 import { SlotSuggestionModal } from "@/components/SlotSuggestionModal";
 import { CustomScheduleSheet } from "@/components/CustomScheduleSheet";
 import {
@@ -37,6 +38,7 @@ export default function HomePage() {
   );
   const [editingEntry, setEditingEntry] = useState<FoodEntry | null>(null);
   const [coachOpen, setCoachOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const [customScheduleOpen, setCustomScheduleOpen] = useState(false);
   const [suggestionSlot, setSuggestionSlot] = useState<MealSlot | null>(null);
   const [quickLogOpen, setQuickLogOpen] = useState(false);
@@ -161,6 +163,7 @@ export default function HomePage() {
           {activeTab === "today" && (
             <TodayView
               selectedDate={selectedDate}
+              user={user}
               onChangeDate={setSelectedDate}
               onOpenScannerForSlot={(slotId) => {
                 setScannerSlotId(slotId);
@@ -168,6 +171,7 @@ export default function HomePage() {
               }}
               onOpenScheduleSheet={() => setCustomScheduleOpen(true)}
               onOpenCoach={() => setCoachOpen(true)}
+              onOpenAccount={() => setAccountOpen(true)}
               onRequestSlotSuggestions={(slot) => setSuggestionSlot(slot)}
               onEditFoodEntry={(entry) => setEditingEntry(entry)}
               onNotify={showToast}
@@ -232,12 +236,18 @@ export default function HomePage() {
 
         <CoachGoalModal
           isOpen={coachOpen}
+          onClose={() => setCoachOpen(false)}
+        />
+
+        <AccountSettingsModal
+          isOpen={accountOpen}
           user={user}
+          onOpenCoach={() => setCoachOpen(true)}
           onSignOut={async () => {
-            setCoachOpen(false);
+            setAccountOpen(false);
             await signOut();
           }}
-          onClose={() => setCoachOpen(false)}
+          onClose={() => setAccountOpen(false)}
         />
 
         <CustomScheduleSheet

@@ -6,12 +6,8 @@ import {
   Check,
   Clock,
   Info,
-  LogOut,
-  RefreshCw,
   X,
 } from "lucide-react";
-import type { User } from "firebase/auth";
-import { forceRefreshPwa } from "@/components/PwaUpdatePrompt";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import {
   calculateMacroPercentages,
@@ -24,8 +20,6 @@ import { ActivityLevel, FitnessGoal, MacroViewMode } from "@/types/nutrition";
 
 interface CoachGoalModalProps {
   isOpen: boolean;
-  user?: User | null;
-  onSignOut?: () => void;
   onClose: () => void;
 }
 
@@ -41,8 +35,6 @@ const GOALS: FitnessGoal[] = [
 
 export function CoachGoalModal({
   isOpen,
-  user,
-  onSignOut,
   onClose,
 }: CoachGoalModalProps) {
   const { profile, completeOnboarding } = useEatWellStore();
@@ -610,54 +602,6 @@ export function CoachGoalModal({
                   className="mt-1 w-full rounded-xl border border-white/10 bg-[#0A0C0B] px-3 py-2.5 text-xs text-white focus:border-white/30 focus:outline-none"
                 />
               </label>
-
-              {/* Google Account & Cloud Sync */}
-              {user && (
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/8 bg-[#0A0C0B] px-3.5 py-2.5">
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    {user.photoURL ? (
-                      <img
-                        src={user.photoURL}
-                        alt={user.displayName || "Account"}
-                        referrerPolicy="no-referrer"
-                        className="h-8 w-8 shrink-0 rounded-full border border-white/15"
-                      />
-                    ) : (
-                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-bold text-white">
-                        {(user.displayName || user.email || "U")[0].toUpperCase()}
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-white">
-                        {user.displayName || "Google Account"}
-                      </p>
-                      <p className="truncate text-[10px] text-[#8F9993]">
-                        {user.email}
-                      </p>
-                    </div>
-                  </div>
-                  {onSignOut && (
-                    <button
-                      type="button"
-                      onClick={onSignOut}
-                      className="flex shrink-0 items-center gap-1 rounded-full border border-white/12 px-2.5 py-1 text-[11px] font-semibold text-[#B0BAB4] hover:border-white/25 hover:text-white"
-                    >
-                      <LogOut className="h-3 w-3" />
-                      Sign out
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Manual PWA Refresh */}
-              <button
-                type="button"
-                onClick={() => void forceRefreshPwa()}
-                className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-white/[0.08] bg-transparent py-2.5 text-xs font-semibold text-[#8F9993] transition hover:border-white/20 hover:text-white active:scale-[0.98]"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Refresh App for Latest Update
-              </button>
             </div>
           )}
         </div>
