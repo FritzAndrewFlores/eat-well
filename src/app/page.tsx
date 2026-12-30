@@ -17,6 +17,11 @@ import { EditFoodModal } from "@/components/EditFoodModal";
 import { CoachGoalModal } from "@/components/CoachGoalModal";
 import { SlotSuggestionModal } from "@/components/SlotSuggestionModal";
 import { CustomScheduleSheet } from "@/components/CustomScheduleSheet";
+import {
+  consumePendingQuickLog,
+  QuickLogModal,
+  QuickLogPayload,
+} from "@/components/QuickLogModal";
 import { ToastBanner, ToastData } from "@/components/ToastBanner";
 
 export default function HomePage() {
@@ -32,12 +37,15 @@ export default function HomePage() {
   const [coachOpen, setCoachOpen] = useState(false);
   const [customScheduleOpen, setCustomScheduleOpen] = useState(false);
   const [suggestionSlot, setSuggestionSlot] = useState<MealSlot | null>(null);
+  const [quickLogPayload, setQuickLogPayload] =
+    useState<QuickLogPayload | null>(null);
   const [toast, setToast] = useState<ToastData | null>(null);
 
   const {
     profile,
     dailyLogs,
     getOrCreateDailyLog,
+    addFoodEntry,
     updateFoodEntry,
     deleteFoodEntry,
     restoreFoodEntry,
@@ -46,6 +54,12 @@ export default function HomePage() {
 
   useEffect(() => {
     setHydrated(true);
+    const pending = consumePendingQuickLog();
+    if (pending) {
+      setQuickLogPayload(pending);
+      setSelectedDate(getTodayKey());
+      setActiveTab("today");
+    }
   }, []);
 
   const showToast = useCallback((message: string, onUndo?: () => void) => {
@@ -178,6 +192,23 @@ export default function HomePage() {
           slot={suggestionSlot}
           selectedDate={selectedDate}
           onClose={() => setSuggestionSlot(null)}
+        />
+
+        <QuickLogModal
+          payload={quickLogPayload}
+          slots={currentLog.slots}
+          entries={currentLog.entries}
+          onConfirm={(entry) => {
+            const created = addFoodEntry(selectedDate, entry);
+            const targetSlot = currentLog.slots.find(
+              (s) => s.id === entry.slotId
+            );
+            showToast(
+              `Logged ${entry.name}${targetSlot ? ` to ${targetSlot.label}` : ""}`,
+              () => deleteFoodEntry(selectedDate, created.id)
+            );
+          }}
+          onClose={() => setQuickLogPayload(null)}
         />
       </main>
     </div>
