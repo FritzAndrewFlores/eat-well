@@ -24,10 +24,10 @@ export function ToastBanner({ toast, onDismiss }: ToastBannerProps) {
   if (!toast) return null;
 
   return (
-    <div className="fixed bottom-24 left-1/2 z-50 w-[calc(100%-32px)] max-w-[408px] -translate-x-1/2 pointer-events-none">
+    <div className="fixed bottom-24 sm:bottom-6 inset-x-0 z-50 flex justify-center px-4 sm:pl-[88px] lg:pl-[244px] pointer-events-none">
       <div
         key={toast.id}
-        className="anim-toast pointer-events-auto flex items-center justify-between gap-3 rounded-2xl border border-white/15 bg-[#181C1A]/95 px-4 py-3 shadow-[0_12px_36px_rgba(0,0,0,0.75)]"
+        className="anim-toast pointer-events-auto flex w-full max-w-[408px] items-center justify-between gap-3 rounded-2xl border border-white/15 bg-[#181C1A]/95 px-4 py-3 shadow-[0_12px_36px_rgba(0,0,0,0.75)]"
       >
         <p className="truncate text-xs font-semibold text-white">
           {toast.message}

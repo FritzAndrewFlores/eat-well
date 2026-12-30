@@ -234,26 +234,31 @@ export function ProgressView() {
   };
 
   return (
-    <div className="space-y-5 pb-32">
-      <header className="sticky top-0 z-30 -mx-4 space-y-3 border-b border-white/[0.06] bg-[#0A0C0B]/[0.97] px-4 pt-5 pb-3">
-        <h1 className="text-[28px] font-bold tracking-tight text-white">
-          Progress
-        </h1>
-        <SegmentedControl
-          value={activeSubTab}
-          onChange={setActiveSubTab}
-          className="rounded-xl"
-          pillClassName="rounded-lg"
-          options={[
-            { id: "overview", label: "Overview" },
-            { id: "body", label: "Body" },
-            { id: "history", label: "History" },
-          ]}
-        />
+    <div className="space-y-5 pb-32 sm:pb-8">
+      <header className="sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 space-y-3 border-b border-white/[0.06] bg-[#0A0C0B]/[0.97] px-4 sm:px-6 lg:px-8 pt-5 pb-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <h1 className="text-[28px] font-bold tracking-tight text-white">
+            Progress
+          </h1>
+          <div className="w-full sm:max-w-[320px]">
+            <SegmentedControl
+              value={activeSubTab}
+              onChange={setActiveSubTab}
+              className="rounded-xl"
+              pillClassName="rounded-lg"
+              options={[
+                { id: "overview", label: "Overview" },
+                { id: "body", label: "Body" },
+                { id: "history", label: "History" },
+              ]}
+            />
+          </div>
+        </div>
       </header>
 
       {activeSubTab === "overview" && (
-        <div key="overview" className="anim-view space-y-5">
+        <div key="overview" className="anim-view grid grid-cols-1 gap-5 md:grid-cols-2 md:items-start lg:gap-6">
+          <div className="space-y-5">
       {/* Top 3 Concentric Rings (Bitalyze Progress Header) */}
       <section className="grid grid-cols-3 items-center gap-2 py-1">
         <div className="flex flex-col items-center gap-2">
@@ -371,9 +376,11 @@ export function ProgressView() {
           )}
         </div>
       </section>
+          </div>
 
+          <div className="space-y-5">
       {/* Calories Per Day Bar Chart */}
-      <section className="space-y-3 border-t border-white/8 pt-5">
+      <section className="space-y-3 border-t border-white/8 pt-5 md:border-t-0 md:pt-0">
         <div className="flex items-center justify-between">
           <h2 className="text-lg font-bold text-white">Calories per day</h2>
           <span className="text-xs text-[#8F9993]">
@@ -500,6 +507,7 @@ export function ProgressView() {
           </div>
         </div>
       </section>
+          </div>
         </div>
       )}
 

@@ -139,8 +139,8 @@ export function MealsView({
   };
 
   return (
-    <div className="space-y-5 pb-32">
-      <header className="sticky top-0 z-30 -mx-4 border-b border-white/[0.06] bg-[#0A0C0B]/[0.97] px-4 pt-5 pb-3">
+    <div className="space-y-5 pb-32 sm:pb-8">
+      <header className="sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 border-b border-white/[0.06] bg-[#0A0C0B]/[0.97] px-4 sm:px-6 lg:px-8 pt-5 pb-3">
         <h1 className="text-[28px] font-bold tracking-tight text-white">
           Meals
         </h1>
@@ -295,7 +295,7 @@ export function MealsView({
             ))}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {filteredCurated.map((meal) => {
               const logged = justLoggedId === meal.id;
               return (
@@ -402,8 +402,8 @@ export function MealsView({
             ))}
           </div>
 
-          {/* Unified Obsidian Food List */}
-          <div className="overflow-hidden rounded-2xl border border-white/8 bg-[#141715] divide-y divide-white/[0.06]">
+          {/* Unified Obsidian Food List (2-col grid on landscape & desktop) */}
+          <div className="overflow-hidden rounded-2xl border border-white/8 bg-[#141715] divide-y divide-white/[0.06] sm:grid sm:grid-cols-2 sm:gap-2.5 sm:divide-y-0 sm:overflow-visible sm:border-0 sm:bg-transparent">
             {filteredPhilFct.slice(0, visibleCount).map((item) => {
               const scale = grams / 100;
               const kcal = Math.round(item.kcal * scale);
@@ -417,7 +417,7 @@ export function MealsView({
                   key={item.id}
                   type="button"
                   onClick={() => handleQuickLogPhilFct(item)}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-white/[0.04] active:bg-white/[0.06] transition-colors"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-white/[0.04] active:bg-white/[0.06] transition-colors sm:rounded-2xl sm:border sm:border-white/8 sm:bg-[#141715] sm:hover:border-white/20"
                 >
                   <div className="min-w-0">
                     <p className="truncate text-xs font-semibold text-white">

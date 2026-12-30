@@ -127,15 +127,16 @@ export function ScheduleView({ selectedDate, onSwitched }: ScheduleViewProps) {
   };
 
   return (
-    <div className="space-y-5 pb-32">
-      <header className="sticky top-0 z-30 -mx-4 border-b border-white/[0.06] bg-[#0A0C0B]/[0.97] px-4 pt-5 pb-3">
+    <div className="space-y-5 pb-32 sm:pb-8">
+      <header className="sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 border-b border-white/[0.06] bg-[#0A0C0B]/[0.97] px-4 sm:px-6 lg:px-8 pt-5 pb-3">
         <h1 className="text-[28px] font-bold tracking-tight text-white">
           Schedules
         </h1>
       </header>
 
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-12 md:items-start lg:gap-6">
       {/* Create New Schedule Card */}
-      <section className="bitalyze-card p-4 space-y-3">
+      <section className="bitalyze-card p-4 space-y-3 md:col-span-5">
         <h2 className="text-sm font-bold text-white">Create New Schedule</h2>
 
         <SegmentedControl
@@ -180,7 +181,7 @@ export function ScheduleView({ selectedDate, onSwitched }: ScheduleViewProps) {
       </section>
 
       {/* Saved Schedules List — Clean Time & Name Only */}
-      <section className="space-y-2.5">
+      <section className="space-y-2.5 md:col-span-7">
         {presets.length === 0 ? (
           <div className="bitalyze-card p-6 text-center">
             <p className="text-sm font-semibold text-white">
@@ -260,6 +261,7 @@ export function ScheduleView({ selectedDate, onSwitched }: ScheduleViewProps) {
           })
         )}
       </section>
+      </div>
     </div>
   );
 }

@@ -201,9 +201,9 @@ export default function HomePage() {
   const currentLog = dailyLogs[selectedDate] || getOrCreateDailyLog(selectedDate);
 
   return (
-    <div className="min-h-dvh bg-[#050606] flex justify-center">
-      {/* Mobile-first Bitalyze App Shell */}
-      <main className="relative w-full max-w-[440px] min-h-dvh bg-[#0A0C0B] px-4 sm:border-x sm:border-white/[0.06] shadow-2xl">
+    <div className="min-h-dvh bg-[#050606] sm:bg-[#0A0C0B] sm:pl-[72px] lg:pl-[228px]">
+      {/* Responsive Bitalyze App Shell (Portrait Mobile / Landscape Rail / Desktop Bento) */}
+      <main className="relative mx-auto w-full max-w-[440px] sm:max-w-[1080px] min-h-dvh bg-[#0A0C0B] px-4 sm:px-6 lg:px-8">
         <div key={activeTab} className="anim-view">
           {activeTab === "today" && (
             <TodayView
@@ -246,6 +246,8 @@ export default function HomePage() {
         <BottomNav
           activeTab={activeTab}
           onSelectTab={setActiveTab}
+          user={user}
+          onOpenAccount={() => setAccountOpen(true)}
           onOpenScanner={() => {
             setScannerSlotId(undefined);
             setScannerOpen(true);

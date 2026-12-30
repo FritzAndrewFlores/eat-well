@@ -60,7 +60,12 @@ export function BottomSheet({
     return () => unlockBodyScroll();
   }, [mounted]);
 
-  // Mount when isOpen flips true; slide down then unmount when isOpen flips false
+  const getHiddenTransform = () =>
+    typeof window !== "undefined" && window.innerWidth >= 640
+      ? "translate3d(0, 20px, 0) scale(0.97)"
+      : "translate3d(0, 100%, 0)";
+
+  // Mount when isOpen flips true; slide/pop down then unmount when isOpen flips false
   useEffect(() => {
     if (closeTimerRef.current) {
       clearTimeout(closeTimerRef.current);
@@ -74,9 +79,13 @@ export function BottomSheet({
       isClosingRef.current = true;
       const panel = panelRef.current;
       const backdrop = backdropRef.current;
+      const isWide = typeof window !== "undefined" && window.innerWidth >= 640;
       if (panel) {
-        panel.style.transition = `transform ${CLOSE_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`;
-        panel.style.transform = "translate3d(0, 100%, 0)";
+        panel.style.transition = isWide
+          ? `transform ${CLOSE_MS}ms cubic-bezier(0.32, 0.72, 0, 1), opacity ${CLOSE_MS}ms ease-out`
+          : `transform ${CLOSE_MS}ms cubic-bezier(0.32, 0.72, 0, 1)`;
+        panel.style.transform = getHiddenTransform();
+        if (isWide) panel.style.opacity = "0";
       }
       if (backdrop) {
         backdrop.style.transition = `opacity ${CLOSE_MS}ms ease-out`;
@@ -96,19 +105,25 @@ export function BottomSheet({
     const backdrop = backdropRef.current;
     if (!panel || !backdrop) return;
 
-    // 1. Place off-screen with no transition
+    const isWide = typeof window !== "undefined" && window.innerWidth >= 640;
+
+    // 1. Place in hidden starting position with no transition
     panel.style.transition = "none";
-    panel.style.transform = "translate3d(0, 100%, 0)";
+    panel.style.transform = getHiddenTransform();
+    panel.style.opacity = isWide ? "0" : "1";
     backdrop.style.transition = "none";
     backdrop.style.opacity = "0";
 
-    // 2. Let the browser paint the initial off-screen frame, then trigger GPU slide-up
+    // 2. Let the browser paint the initial frame, then trigger GPU pop-up
     let raf2 = 0;
     const raf1 = requestAnimationFrame(() => {
       raf2 = requestAnimationFrame(() => {
         if (isClosingRef.current) return;
-        panel.style.transition = `transform ${OPEN_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
-        panel.style.transform = "translate3d(0, 0, 0)";
+        panel.style.transition = isWide
+          ? `transform ${OPEN_MS}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${OPEN_MS}ms ease-out`
+          : `transform ${OPEN_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+        panel.style.transform = "translate3d(0, 0, 0) scale(1)";
+        panel.style.opacity = "1";
         backdrop.style.transition = `opacity ${OPEN_MS}ms ease-out`;
         backdrop.style.opacity = "1";
       });
@@ -297,7 +312,7 @@ export function BottomSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end justify-center"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4"
       role="dialog"
       aria-modal="true"
     >
@@ -309,7 +324,7 @@ export function BottomSheet({
         className="fixed inset-0 bg-black/80"
       />
 
-      {/* Pop-Up / Pop-Down Draggable Sheet Panel */}
+      {/* Pop-Up / Pop-Down Draggable Sheet (Mobile Portrait) / Centered Dialog (Landscape & Desktop) */}
       <div
         ref={panelRef}
         style={{
@@ -318,12 +333,12 @@ export function BottomSheet({
           overscrollBehavior: "contain",
           contain: "layout style",
         }}
-        className={`relative z-10 w-full max-w-[440px] rounded-t-[30px] border-t border-x border-white/12 bg-[#111412] ${panelClassName}`}
+        className={`relative z-10 w-full max-w-[440px] sm:max-w-[500px] rounded-t-[30px] sm:rounded-[28px] border-t border-x sm:border border-white/12 bg-[#111412] ${panelClassName}`}
       >
         {showHandle && (
           <div
             onMouseDown={handleMouseDownHandle}
-            className="flex w-full shrink-0 cursor-grab active:cursor-grabbing items-center justify-center pt-2.5 pb-2"
+            className="flex sm:hidden w-full shrink-0 cursor-grab active:cursor-grabbing items-center justify-center pt-2.5 pb-2"
             aria-label="Drag down to close"
           >
             <span className="h-1 w-10 rounded-full bg-white/20" />

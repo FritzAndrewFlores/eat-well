@@ -372,9 +372,9 @@ export function TodayView({
   };
 
   return (
-    <div className="space-y-5 pb-32">
+    <div className="space-y-5 pb-32 sm:pb-8">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 -mx-4 flex items-center justify-between border-b border-white/[0.06] bg-[#0A0C0B]/[0.97] px-4 pt-5 pb-3">
+      <header className="sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 flex items-center justify-between border-b border-white/[0.06] bg-[#0A0C0B]/[0.97] px-4 sm:px-6 lg:px-8 pt-5 pb-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -431,7 +431,7 @@ export function TodayView({
             onClick={onOpenAccount}
             title="Account & Settings"
             aria-label="Account & Settings"
-            className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-[#141715] text-xs font-bold text-white hover:border-white/30 transition-colors"
+            className="flex sm:hidden h-9 w-9 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-[#141715] text-xs font-bold text-white hover:border-white/30 transition-colors"
           >
             {user.photoURL ? (
               <img
@@ -447,6 +447,10 @@ export function TodayView({
         </div>
       </header>
 
+      {/* Responsive Bento Grid: 1-col on Portrait Mobile, 2-col on Landscape & Desktop */}
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-12 sm:items-start lg:gap-6">
+        {/* Left Column: Calorie Dial + 2x2 Macro Cards */}
+        <div className="space-y-5 sm:col-span-5">
       {/* Hero Tactile Calorie Dial */}
       <section className="flex flex-col items-center py-1">
         {(() => {
@@ -558,7 +562,10 @@ export function TodayView({
           );
         })}
       </section>
+        </div>
 
+        {/* Right Column: Gym Banner + Eating Schedule + Hydration & Fast */}
+        <div className="space-y-5 sm:col-span-7">
       {/* Active Gym Schedule Banner */}
       {(() => {
         const gymPresets = presets.filter((p) => !p.isRestDay);
@@ -1131,6 +1138,8 @@ export function TodayView({
           );
         })()}
       </section>
+        </div>
+      </div>
     </div>
   );
 }
