@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { BottomSheet } from "@/components/BottomSheet";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import { buildAiHeaders } from "@/lib/api-client";
 import { parseGeminiMealText } from "@/lib/gemini-parser";
@@ -509,32 +510,37 @@ export function FoodScannerModal({
             )}
 
             {/* 4-Tab Mode Switcher */}
-            <div className="mt-3.5 grid grid-cols-4 gap-1 rounded-2xl bg-[#0A0C0B] p-1 border border-white/6">
-              {[
-                { id: "photo" as Mode, label: "Photo", icon: Camera },
-                { id: "text" as Mode, label: "AI Text", icon: Sparkles },
-                { id: "db" as Mode, label: "Pinoy DB", icon: Database },
-                { id: "manual" as Mode, label: "Manual", icon: PenLine },
-              ].map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => {
-                    setMode(id);
-                    setDraft(null);
-                    setError(null);
-                  }}
-                  className={`flex items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-semibold transition-all ${
-                    mode === id
-                      ? "bg-white text-[#0A0C0B]"
-                      : "text-[#8F9993] hover:text-white"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  {label}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              value={mode}
+              onChange={(id) => {
+                setMode(id);
+                setDraft(null);
+                setError(null);
+              }}
+              className="mt-3.5 bg-[#0A0C0B] border-white/6"
+              options={[
+                {
+                  id: "photo",
+                  label: "Photo",
+                  icon: <Camera className="h-3.5 w-3.5 shrink-0" />,
+                },
+                {
+                  id: "text",
+                  label: "AI Text",
+                  icon: <Sparkles className="h-3.5 w-3.5 shrink-0" />,
+                },
+                {
+                  id: "db",
+                  label: "Pinoy DB",
+                  icon: <Database className="h-3.5 w-3.5 shrink-0" />,
+                },
+                {
+                  id: "manual",
+                  label: "Manual",
+                  icon: <PenLine className="h-3.5 w-3.5 shrink-0" />,
+                },
+              ]}
+            />
 
             {error && (
               <div className="mt-3 rounded-xl border border-[#E05D5D]/35 bg-[#E05D5D]/12 px-3 py-2 text-xs text-[#FCA5A5]">

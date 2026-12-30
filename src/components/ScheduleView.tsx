@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Check, Clock, Dumbbell, Loader2, Plus, Trash2 } from "lucide-react";
 import { useEatWellStore } from "@/store/useEatWellStore";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { buildAiHeaders } from "@/lib/api-client";
 import {
   formatTime12h,
@@ -137,30 +138,16 @@ export function ScheduleView({ selectedDate, onSwitched }: ScheduleViewProps) {
       <section className="bitalyze-card p-4 space-y-3">
         <h2 className="text-sm font-bold text-white">Create New Schedule</h2>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setNewIsRest(false)}
-            className={`flex-1 rounded-xl py-2 text-xs font-semibold ${
-              !newIsRest
-                ? "bg-white text-[#0A0C0B]"
-                : "border border-white/10 bg-[#0A0C0B] text-[#8F9993]"
-            }`}
-          >
-            Training Day
-          </button>
-          <button
-            type="button"
-            onClick={() => setNewIsRest(true)}
-            className={`flex-1 rounded-xl py-2 text-xs font-semibold ${
-              newIsRest
-                ? "bg-white text-[#0A0C0B]"
-                : "border border-white/10 bg-[#0A0C0B] text-[#8F9993]"
-            }`}
-          >
-            Rest Day
-          </button>
-        </div>
+        <SegmentedControl
+          value={newIsRest ? "rest" : "train"}
+          onChange={(v) => setNewIsRest(v === "rest")}
+          className="rounded-xl bg-[#0A0C0B]"
+          pillClassName="rounded-lg"
+          options={[
+            { id: "train", label: "Training Day" },
+            { id: "rest", label: "Rest Day" },
+          ]}
+        />
 
         {!newIsRest && (
           <div className="flex items-center justify-between rounded-xl border border-white/10 bg-[#0A0C0B] px-3.5 py-2.5">

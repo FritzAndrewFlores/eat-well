@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { BottomSheet } from "@/components/BottomSheet";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import {
   calculateMacroPercentages,
@@ -212,31 +213,19 @@ export function CoachGoalModal({
               </div>
 
               {/* Micro Daily / Train / Rest Switcher */}
-              <div className="flex items-center gap-0.5 rounded-lg border border-white/8 bg-[#141715] p-0.5">
-                {(
-                  [
-                    { id: "average", label: "Avg" },
-                    { id: "training", label: "Train" },
-                    { id: "rest", label: "Rest" },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      setViewMode(tab.id);
-                      setCarbCyclingEnabled(tab.id !== "average");
-                    }}
-                    className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition-colors ${
-                      viewMode === tab.id
-                        ? "bg-white text-[#0A0C0B]"
-                        : "text-[#8F9993] hover:text-white"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
+              <SegmentedControl
+                size="xs"
+                value={viewMode}
+                onChange={(next) => {
+                  setViewMode(next);
+                  setCarbCyclingEnabled(next !== "average");
+                }}
+                options={[
+                  { id: "average", label: "Avg" },
+                  { id: "training", label: "Train" },
+                  { id: "rest", label: "Rest" },
+                ]}
+              />
             </div>
 
             {/* Thin Proportional Macro Bar */}
@@ -277,28 +266,17 @@ export function CoachGoalModal({
           </div>
 
           {/* 3-Section Segmented Control */}
-          <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/8 bg-[#0A0C0B] p-1">
-            {(
-              [
-                { id: "goal", label: "Goal" },
-                { id: "body", label: "Body" },
-                { id: "routine", label: "Routine" },
-              ] as const
-            ).map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setSection(tab.id)}
-                className={`rounded-lg py-1.5 text-xs font-bold transition-colors ${
-                  section === tab.id
-                    ? "bg-white text-[#0A0C0B]"
-                    : "text-[#8F9993] hover:text-white"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            value={section}
+            onChange={setSection}
+            className="rounded-xl bg-[#0A0C0B]"
+            pillClassName="rounded-lg"
+            options={[
+              { id: "goal", label: "Goal" },
+              { id: "body", label: "Body" },
+              { id: "routine", label: "Routine" },
+            ]}
+          />
         </div>
 
         {/* Scrollable Tab Body (Each Tab Fits Cleanly Without Long Scrolling) */}
@@ -415,30 +393,16 @@ export function CoachGoalModal({
           {section === "body" && (
             <div key="body" className="anim-view space-y-3">
               {/* Sex Toggle */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSex("male")}
-                  className={`rounded-xl py-2.5 text-xs font-bold transition-colors ${
-                    sex === "male"
-                      ? "bg-white text-[#0A0C0B]"
-                      : "border border-white/10 bg-[#0A0C0B] text-[#8F9993]"
-                  }`}
-                >
-                  Male
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSex("female")}
-                  className={`rounded-xl py-2.5 text-xs font-bold transition-colors ${
-                    sex === "female"
-                      ? "bg-white text-[#0A0C0B]"
-                      : "border border-white/10 bg-[#0A0C0B] text-[#8F9993]"
-                  }`}
-                >
-                  Female
-                </button>
-              </div>
+              <SegmentedControl
+                value={sex}
+                onChange={setSex}
+                className="rounded-xl bg-[#0A0C0B]"
+                pillClassName="rounded-lg"
+                options={[
+                  { id: "male", label: "Male" },
+                  { id: "female", label: "Female" },
+                ]}
+              />
 
               {/* Age / Height / BF% */}
               <div className="grid grid-cols-3 gap-2">

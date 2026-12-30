@@ -5,6 +5,7 @@ import { Check, ChevronRight, Database, Search } from "lucide-react";
 import { CURATED_MEALS } from "@/data/meals";
 import philfctData from "@/data/philfct-foods.json";
 import { useEatWellStore } from "@/store/useEatWellStore";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { findUpNextSlotId, formatTime12h } from "@/lib/nutrition-engine";
 import { CuratedMeal, MealSlot } from "@/types/nutrition";
 
@@ -229,31 +230,18 @@ export function MealsView({
       })()}
 
       {/* Primary Mode Switcher: Curated Pinoy Meals vs Full DOST-FNRI PhilFCT DB */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/8 bg-[#141715] p-1">
-        <button
-          type="button"
-          onClick={() => setViewMode("curated")}
-          className={`rounded-xl py-2.5 text-xs font-bold transition-colors ${
-            viewMode === "curated"
-              ? "bg-white text-[#0A0C0B]"
-              : "text-[#8F9993] hover:text-white"
-          }`}
-        >
-          Pinoy Meals ({CURATED_MEALS.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setViewMode("philfct")}
-          className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition-colors ${
-            viewMode === "philfct"
-              ? "bg-white text-[#0A0C0B]"
-              : "text-[#8F9993] hover:text-white"
-          }`}
-        >
-          <Database className="h-3.5 w-3.5" />
-          PhilFCT DB ({PHILFCT_FOODS.length.toLocaleString()})
-        </button>
-      </div>
+      <SegmentedControl
+        value={viewMode}
+        onChange={setViewMode}
+        options={[
+          { id: "curated", label: `Pinoy Meals (${CURATED_MEALS.length})` },
+          {
+            id: "philfct",
+            label: `PhilFCT DB (${PHILFCT_FOODS.length.toLocaleString()})`,
+            icon: <Database className="h-3.5 w-3.5 shrink-0" />,
+          },
+        ]}
+      />
 
       {/* Search Bar */}
       <div className="relative">

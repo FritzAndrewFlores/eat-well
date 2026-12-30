@@ -9,6 +9,7 @@ import {
   getTodayKey,
 } from "@/lib/nutrition-engine";
 import { ConcentricRing } from "./ConcentricRing";
+import { SegmentedControl } from "./SegmentedControl";
 
 type CalendarMetric = "calories" | "protein" | "carbs" | "fat";
 type ProgressTab = "overview" | "body" | "history";
@@ -238,28 +239,17 @@ export function ProgressView() {
         <h1 className="text-[28px] font-bold tracking-tight text-white">
           Progress
         </h1>
-        <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/8 bg-[#141715] p-1">
-          {(
-            [
-              { id: "overview", label: "Overview" },
-              { id: "body", label: "Body" },
-              { id: "history", label: "History" },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setActiveSubTab(tab.id)}
-              className={`rounded-lg py-1.5 text-xs font-bold transition-colors ${
-                activeSubTab === tab.id
-                  ? "bg-white text-[#0A0C0B]"
-                  : "text-[#8F9993] hover:text-white"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          value={activeSubTab}
+          onChange={setActiveSubTab}
+          className="rounded-xl"
+          pillClassName="rounded-lg"
+          options={[
+            { id: "overview", label: "Overview" },
+            { id: "body", label: "Body" },
+            { id: "history", label: "History" },
+          ]}
+        />
       </header>
 
       {activeSubTab === "overview" && (
@@ -315,36 +305,16 @@ export function ProgressView() {
         </div>
 
         {/* Sleek 4-Segment Metric Switcher */}
-        <div className="grid grid-cols-4 gap-1 rounded-2xl border border-white/8 bg-[#141715] p-1">
-          {(
-            [
-              { id: "calories", label: "Calories" },
-              { id: "protein", label: "Protein" },
-              { id: "carbs", label: "Carbs" },
-              { id: "fat", label: "Fats" },
-            ] as const
-          ).map((tab) => {
-            const active = metric === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setMetric(tab.id)}
-                className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-bold transition-all ${
-                  active
-                    ? "bg-white text-[#0A0C0B] shadow-sm"
-                    : "text-[#8F9993] hover:text-white"
-                }`}
-              >
-                <span
-                  className="h-1.5 w-1.5 rounded-full shrink-0"
-                  style={{ backgroundColor: metricColor[tab.id] }}
-                />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
+        <SegmentedControl
+          value={metric}
+          onChange={setMetric}
+          options={[
+            { id: "calories", label: "Calories", dotColor: metricColor.calories },
+            { id: "protein", label: "Protein", dotColor: metricColor.protein },
+            { id: "carbs", label: "Carbs", dotColor: metricColor.carbs },
+            { id: "fat", label: "Fats", dotColor: metricColor.fat },
+          ]}
+        />
 
         {/* Day Rings Grid */}
         <div className="grid grid-cols-7 gap-y-3 text-center pt-1">
@@ -468,28 +438,17 @@ export function ProgressView() {
       {/* Macro's Average (Direct Bitalyze Strip) */}
       <section className="space-y-3 border-t border-white/8 pt-5">
         <h2 className="text-lg font-bold text-white">Macro&apos;s average</h2>
-        <div className="flex gap-2">
-          {(
-            [
-              { id: "week", label: "This week" },
-              { id: "last", label: "Last week" },
-              { id: "month", label: "1 month" },
-            ] as const
-          ).map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => setRange(r.id)}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold transition-colors ${
-                range === r.id
-                  ? "bg-white text-[#0A0C0B]"
-                  : "border border-white/10 bg-[#141715] text-[#8F9993]"
-              }`}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          value={range}
+          onChange={setRange}
+          className="rounded-full"
+          pillClassName="rounded-full"
+          options={[
+            { id: "week", label: "This week" },
+            { id: "last", label: "Last week" },
+            { id: "month", label: "1 month" },
+          ]}
+        />
 
         <div className="grid grid-cols-4 divide-x divide-white/8 rounded-2xl bg-[#141715] border border-white/8 py-4 text-center tabular-nums">
           <div>

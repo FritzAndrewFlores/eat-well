@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Clock, Loader2, Sparkles, X } from "lucide-react";
 import { BottomSheet } from "@/components/BottomSheet";
+import { SegmentedControl } from "@/components/SegmentedControl";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import { buildAiHeaders } from "@/lib/api-client";
 import { getEffectiveDayTargets } from "@/lib/nutrition-engine";
@@ -92,30 +93,15 @@ export function CustomScheduleSheet({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setIsRestDay(false)}
-            className={`rounded-2xl py-2.5 text-xs font-bold ${
-              !isRestDay
-                ? "bg-white text-[#0A0C0B]"
-                : "border border-white/10 bg-[#0A0C0B] text-[#8F9993]"
-            }`}
-          >
-            Gym Day
-          </button>
-          <button
-            type="button"
-            onClick={() => setIsRestDay(true)}
-            className={`rounded-2xl py-2.5 text-xs font-bold ${
-              isRestDay
-                ? "bg-white text-[#0A0C0B]"
-                : "border border-white/10 bg-[#0A0C0B] text-[#8F9993]"
-            }`}
-          >
-            Rest Day
-          </button>
-        </div>
+        <SegmentedControl
+          value={isRestDay ? "rest" : "gym"}
+          onChange={(v) => setIsRestDay(v === "rest")}
+          className="bg-[#0A0C0B]"
+          options={[
+            { id: "gym", label: "Gym Day" },
+            { id: "rest", label: "Rest Day" },
+          ]}
+        />
 
         {!isRestDay && (
           <div className="flex items-center justify-between rounded-2xl border border-white/10 bg-[#0A0C0B] px-4 py-3.5">
