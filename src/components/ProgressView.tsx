@@ -11,6 +11,7 @@ import {
 import { ConcentricRing } from "./ConcentricRing";
 
 type CalendarMetric = "calories" | "protein" | "carbs" | "fat";
+type ProgressTab = "overview" | "body" | "history";
 
 function formatLoggedClock(raw?: string): string {
   if (!raw) return "";
@@ -41,6 +42,7 @@ export function ProgressView() {
   const { profile, dailyLogs, addWeightEntry } =
     useEatWellStore();
 
+  const [activeSubTab, setActiveSubTab] = useState<ProgressTab>("overview");
   const [metric, setMetric] = useState<CalendarMetric>("calories");
   const [range, setRange] = useState<"week" | "last" | "month">("week");
   const [showWeightInput, setShowWeightInput] = useState(false);
@@ -231,13 +233,37 @@ export function ProgressView() {
   };
 
   return (
-    <div className="space-y-6 pb-32">
-      <header className="sticky top-0 z-30 -mx-4 border-b border-white/[0.04] bg-[#0A0C0B]/92 px-4 pt-5 pb-3 backdrop-blur-md">
+    <div className="space-y-5 pb-32">
+      <header className="sticky top-0 z-30 -mx-4 space-y-3 border-b border-white/[0.04] bg-[#0A0C0B]/92 px-4 pt-5 pb-3 backdrop-blur-md">
         <h1 className="text-[28px] font-bold tracking-tight text-white">
           Progress
         </h1>
+        <div className="grid grid-cols-3 gap-1 rounded-xl border border-white/8 bg-[#141715] p-1">
+          {(
+            [
+              { id: "overview", label: "Overview" },
+              { id: "body", label: "Body" },
+              { id: "history", label: "History" },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveSubTab(tab.id)}
+              className={`rounded-lg py-1.5 text-xs font-bold transition-colors ${
+                activeSubTab === tab.id
+                  ? "bg-white text-[#0A0C0B]"
+                  : "text-[#8F9993] hover:text-white"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </header>
 
+      {activeSubTab === "overview" && (
+        <div key="overview" className="anim-view space-y-5">
       {/* Top 3 Concentric Rings (Bitalyze Progress Header) */}
       <section className="grid grid-cols-3 items-center gap-2 py-1">
         <div className="flex flex-col items-center gap-2">
@@ -515,9 +541,13 @@ export function ProgressView() {
           </div>
         </div>
       </section>
+        </div>
+      )}
 
+      {activeSubTab === "body" && (
+        <div key="body" className="anim-view space-y-5">
       {/* Your Journey (Weight Card) */}
-      <section className="space-y-4 border-t border-white/8 pt-5">
+      <section className="space-y-4">
         <div>
           <h2 className="text-xl font-bold text-white">Your Journey</h2>
         </div>
@@ -657,7 +687,11 @@ export function ProgressView() {
           </div>
         </div>
       </section>
+        </div>
+      )}
 
+      {activeSubTab === "history" && (
+        <div key="history" className="anim-view">
       {/* Meal History Log */}
       <section className="bitalyze-card p-4 space-y-3.5">
         <div className="flex items-center justify-between gap-2">
@@ -763,6 +797,8 @@ export function ProgressView() {
           </div>
         )}
       </section>
+        </div>
+      )}
     </div>
   );
 }
