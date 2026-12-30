@@ -46,6 +46,7 @@ interface EatWellState {
     sleepTime: string;
     usualGymTime: string;
     dietaryNotes: string;
+    todayIsRestOverride?: boolean;
   }) => void;
   updateGoal: (goal: FitnessGoal, goalWeightKg?: number) => void;
   switchDaySchedule: (params: {
@@ -197,10 +198,13 @@ export const useEatWellStore = create<EatWellState>()(
           trainingDaysPerWeek: input.trainingDaysPerWeek,
         });
 
+        const { todayIsRestOverride, ...profileFields } = input;
         const nextProfile: UserProfile = {
           ...get().profile,
-          ...input,
-          startWeightKg: input.weightKg,
+          ...profileFields,
+          startWeightKg: get().profile.onboarded
+            ? get().profile.startWeightKg
+            : input.weightKg,
           dailyTargets,
           waterGoalMl: Math.round(input.weightKg * 38),
           onboarded: true,
@@ -208,7 +212,10 @@ export const useEatWellStore = create<EatWellState>()(
 
         const today = getTodayKey();
         const currentToday = get().dailyLogs[today];
-        const todayIsRest = currentToday?.isRestDay ?? false;
+        const todayIsRest =
+          todayIsRestOverride !== undefined
+            ? todayIsRestOverride
+            : currentToday?.isRestDay ?? false;
         const effectiveTodayTargets = getEffectiveDayTargets(
           nextProfile,
           todayIsRest
@@ -225,6 +232,14 @@ export const useEatWellStore = create<EatWellState>()(
             ? undefined
             : currentToday?.gymTime || nextProfile.usualGymTime,
         });
+
+        const existingHistory = get().weightHistory.filter(
+          (w) => w.date !== today
+        );
+        const nextWeightHistory = [
+          ...existingHistory,
+          { date: today, weightKg: input.weightKg },
+        ].sort((a, b) => a.date.localeCompare(b.date));
 
         set({
           profile: nextProfile,
@@ -245,7 +260,7 @@ export const useEatWellStore = create<EatWellState>()(
               slots,
             },
           },
-          weightHistory: [{ date: today, weightKg: input.weightKg }],
+          weightHistory: nextWeightHistory,
         });
       },
 

@@ -140,6 +140,7 @@ export function CoachGoalModal({
   });
 
   const handleSave = () => {
+    const effectiveCarbCycling = carbCyclingEnabled || viewMode !== "average";
     completeOnboarding({
       name: profile.name,
       sex,
@@ -148,7 +149,7 @@ export function CoachGoalModal({
       weightKg: numWeight,
       goalWeightKg: numGoalWeight,
       bodyFatPct: validBf,
-      carbCyclingEnabled,
+      carbCyclingEnabled: effectiveCarbCycling,
       trainingDaysPerWeek,
       activityLevel,
       goal,
@@ -156,6 +157,12 @@ export function CoachGoalModal({
       sleepTime,
       usualGymTime,
       dietaryNotes,
+      todayIsRestOverride:
+        viewMode === "rest"
+          ? true
+          : viewMode === "training"
+          ? false
+          : undefined,
     });
     onClose();
   };
@@ -216,7 +223,10 @@ export function CoachGoalModal({
                   <button
                     key={tab.id}
                     type="button"
-                    onClick={() => setViewMode(tab.id)}
+                    onClick={() => {
+                      setViewMode(tab.id);
+                      setCarbCyclingEnabled(tab.id !== "average");
+                    }}
                     className={`rounded-md px-2 py-0.5 text-[10px] font-bold transition-colors ${
                       viewMode === tab.id
                         ? "bg-white text-[#0A0C0B]"

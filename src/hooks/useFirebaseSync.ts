@@ -18,6 +18,29 @@ import {
   WeightEntry,
 } from "@/types/nutrition";
 
+export type SyncStatus = "synced" | "syncing" | "offline";
+
+const PENDING_SYNC_KEY = "eatwell_pending_cloud_sync";
+
+function getPendingSyncFlag(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(PENDING_SYNC_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setPendingSyncFlag(val: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (val) window.localStorage.setItem(PENDING_SYNC_KEY, "1");
+    else window.localStorage.removeItem(PENDING_SYNC_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
 /**
  * Recursively strips all `undefined` fields (Firestore rejects `undefined` anywhere in a document)
  * and omits oversized base64 thumbnails so the user doc stays compact (< 1MB).
@@ -72,14 +95,33 @@ function buildCloudPayload(
   });
 }
 
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("sync_timeout")), ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 export function useFirebaseSync() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!isFirebaseConfigured);
   const [syncing, setSyncing] = useState(false);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>(() =>
+    typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "synced"
+  );
 
   const isHydratingRef = useRef(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dirtyRef = useRef(false);
+  const dirtyRef = useRef(getPendingSyncFlag());
   const activeUserRef = useRef<User | null>(null);
 
   const flushToCloud = useCallback(async (targetUser?: User | null) => {
@@ -90,9 +132,17 @@ export function useFirebaseSync() {
       saveTimerRef.current = null;
     }
 
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      dirtyRef.current = true;
+      setPendingSyncFlag(true);
+      setSyncStatus("offline");
+      return;
+    }
+
     const store = useEatWellStore.getState();
     const ts = store.lastModifiedAt || Date.now();
     dirtyRef.current = false;
+    setSyncStatus("syncing");
 
     try {
       const payload = buildCloudPayload(u, store, ts);
@@ -104,9 +154,16 @@ export function useFirebaseSync() {
         },
         { merge: true }
       );
+      setPendingSyncFlag(false);
+      setSyncStatus("synced");
     } catch (err) {
-      // Keep dirty flag so online reconnect or next mutation retries cleanly
       dirtyRef.current = true;
+      setPendingSyncFlag(true);
+      setSyncStatus(
+        typeof navigator !== "undefined" && !navigator.onLine
+          ? "offline"
+          : "synced"
+      );
       console.error("Firestore save error:", err);
     }
   }, []);
@@ -122,15 +179,29 @@ export function useFirebaseSync() {
       setUser(nextUser);
 
       if (nextUser && db) {
+        const isOffline =
+          typeof navigator !== "undefined" && !navigator.onLine;
+
+        // Instant offline boot: never block on network when offline
+        if (isOffline) {
+          setSyncStatus("offline");
+          setSyncing(false);
+          setAuthReady(true);
+          return;
+        }
+
         setSyncing(true);
+        setSyncStatus("syncing");
         isHydratingRef.current = true;
         try {
           const ref = doc(db, "users", nextUser.uid);
-          const snap = await getDoc(ref);
+          // 3.5s timeout so spotty mobile connections never hang on the splash screen
+          const snap = await withTimeout(getDoc(ref), 3500);
           const store = useEatWellStore.getState();
           const sameLocalUser =
             store.syncedUid === nextUser.uid || store.syncedUid === null;
           const localEntryCount = countTotalEntries(store.dailyLogs);
+          const hadPendingOffline = getPendingSyncFlag();
 
           if (snap.exists()) {
             const data = snap.data() as {
@@ -143,10 +214,11 @@ export function useFirebaseSync() {
             const cloudUpdatedAt = Number(data.clientUpdatedAt || 0);
             const cloudEntryCount = countTotalEntries(data.dailyLogs);
 
-            // Protect newer local offline logs from being overwritten by an older cloud snapshot
             const localIsNewer =
               sameLocalUser &&
-              ((store.lastModifiedAt > cloudUpdatedAt && store.lastModifiedAt > 0) ||
+              (hadPendingOffline ||
+                (store.lastModifiedAt > cloudUpdatedAt &&
+                  store.lastModifiedAt > 0) ||
                 (localEntryCount > 0 && cloudEntryCount === 0));
 
             if (localIsNewer) {
@@ -162,6 +234,8 @@ export function useFirebaseSync() {
                 { ...payload, updatedAt: serverTimestamp() },
                 { merge: true }
               );
+              dirtyRef.current = false;
+              setPendingSyncFlag(false);
             } else {
               store.hydrateFromCloud({
                 profile: data.profile
@@ -178,7 +252,6 @@ export function useFirebaseSync() {
               });
             }
           } else {
-            // First-time sign-in: launch Onboarding Wizard if user has no logged entries yet
             const hasLocalLogs = localEntryCount > 0;
             const ts = Date.now();
             const initialProfile: UserProfile = {
@@ -201,9 +274,16 @@ export function useFirebaseSync() {
               { ...payload, updatedAt: serverTimestamp() },
               { merge: true }
             );
+            setPendingSyncFlag(false);
           }
+          setSyncStatus("synced");
         } catch (err) {
-          console.error("Firestore initial sync error:", err);
+          console.warn("Firestore initial sync deferred (using local data):", err);
+          setSyncStatus(
+            typeof navigator !== "undefined" && !navigator.onLine
+              ? "offline"
+              : "synced"
+          );
         } finally {
           isHydratingRef.current = false;
           setSyncing(false);
@@ -216,7 +296,7 @@ export function useFirebaseSync() {
     return () => unsubscribe();
   }, []);
 
-  // Auto-save to Firestore (fast 350ms debounce) + flush immediately on app hide/close or online reconnect
+  // Auto-save to Firestore (fast 350ms debounce) + instant flush on app hide/close & online reconnect
   useEffect(() => {
     if (!user || !db) return;
 
@@ -237,6 +317,13 @@ export function useFirebaseSync() {
       isHydratingRef.current = false;
 
       dirtyRef.current = true;
+      setPendingSyncFlag(true);
+
+      if (typeof navigator !== "undefined" && !navigator.onLine) {
+        setSyncStatus("offline");
+        return;
+      }
+
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => {
         void flushToCloud(user);
@@ -244,34 +331,46 @@ export function useFirebaseSync() {
     });
 
     // Real-time cross-device sync (only applies when remote snapshot is strictly newer than local)
-    const unsubSnapshot = onSnapshot(doc(db, "users", user.uid), (snap) => {
-      if (!snap.exists() || snap.metadata.hasPendingWrites) return;
-      const data = snap.data() as {
-        profile?: UserProfile;
-        presets?: SchedulePreset[];
-        dailyLogs?: Record<string, DailyLog>;
-        weightHistory?: WeightEntry[];
-        clientUpdatedAt?: number;
-      };
-      const cloudUpdatedAt = Number(data.clientUpdatedAt || 0);
-      const localState = useEatWellStore.getState();
+    const unsubSnapshot = onSnapshot(
+      doc(db, "users", user.uid),
+      (snap) => {
+        if (!snap.exists() || snap.metadata.hasPendingWrites) return;
+        const data = snap.data() as {
+          profile?: UserProfile;
+          presets?: SchedulePreset[];
+          dailyLogs?: Record<string, DailyLog>;
+          weightHistory?: WeightEntry[];
+          clientUpdatedAt?: number;
+        };
+        const cloudUpdatedAt = Number(data.clientUpdatedAt || 0);
+        const localState = useEatWellStore.getState();
 
-      if (cloudUpdatedAt > localState.lastModifiedAt && !dirtyRef.current) {
-        isHydratingRef.current = true;
-        localState.hydrateFromCloud({
-          profile: data.profile,
-          presets: data.presets,
-          dailyLogs: data.dailyLogs,
-          weightHistory: data.weightHistory,
-          syncedUid: user.uid,
-          lastModifiedAt: cloudUpdatedAt,
-        });
-        isHydratingRef.current = false;
+        if (cloudUpdatedAt > localState.lastModifiedAt && !dirtyRef.current) {
+          isHydratingRef.current = true;
+          localState.hydrateFromCloud({
+            profile: data.profile,
+            presets: data.presets,
+            dailyLogs: data.dailyLogs,
+            weightHistory: data.weightHistory,
+            syncedUid: user.uid,
+            lastModifiedAt: cloudUpdatedAt,
+          });
+          isHydratingRef.current = false;
+        }
+      },
+      () => {
+        // Offline snapshot listener error is expected when network drops; ignore cleanly
       }
-    });
+    );
 
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden" && dirtyRef.current) {
+        void flushToCloud(user);
+      } else if (
+        document.visibilityState === "visible" &&
+        navigator.onLine &&
+        (dirtyRef.current || getPendingSyncFlag())
+      ) {
         void flushToCloud(user);
       }
     };
@@ -281,14 +380,20 @@ export function useFirebaseSync() {
       }
     };
     const onOnline = () => {
-      if (dirtyRef.current) {
+      if (dirtyRef.current || getPendingSyncFlag()) {
         void flushToCloud(user);
+      } else {
+        setSyncStatus("synced");
       }
+    };
+    const onOffline = () => {
+      setSyncStatus("offline");
     };
 
     document.addEventListener("visibilitychange", onVisibilityChange);
     window.addEventListener("pagehide", onPageHide);
     window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
 
     return () => {
       unsubStore();
@@ -296,6 +401,7 @@ export function useFirebaseSync() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
   }, [user, flushToCloud]);
@@ -305,6 +411,7 @@ export function useFirebaseSync() {
       await flushToCloud();
     }
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+    setPendingSyncFlag(false);
     useEatWellStore.getState().resetAllData();
     if (!auth) return;
     await signOut(auth);
@@ -314,6 +421,7 @@ export function useFirebaseSync() {
     user,
     authReady,
     syncing,
+    syncStatus,
     signOut: handleSignOut,
   };
 }

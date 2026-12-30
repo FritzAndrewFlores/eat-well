@@ -4,18 +4,22 @@ import { useState } from "react";
 import {
   ChevronRight,
   Cloud,
+  CloudOff,
+  Loader2,
   LogOut,
   RefreshCw,
   SlidersHorizontal,
   X,
 } from "lucide-react";
 import type { User } from "firebase/auth";
+import type { SyncStatus } from "@/hooks/useFirebaseSync";
 import { BottomSheet } from "@/components/BottomSheet";
 import { forceRefreshPwa } from "@/components/PwaUpdatePrompt";
 
 interface AccountSettingsModalProps {
   isOpen: boolean;
   user: User;
+  syncStatus?: SyncStatus;
   onOpenCoach: () => void;
   onSignOut: () => Promise<void>;
   onClose: () => void;
@@ -26,6 +30,7 @@ const BUILD_ID = process.env.NEXT_PUBLIC_BUILD_ID || "dev";
 export function AccountSettingsModal({
   isOpen,
   user,
+  syncStatus = "synced",
   onOpenCoach,
   onSignOut,
   onClose,
@@ -74,8 +79,22 @@ export function AccountSettingsModal({
             </p>
             <p className="truncate text-xs text-[#8F9993]">{user.email}</p>
             <span className="mt-1.5 inline-flex items-center gap-1 rounded-full border border-white/10 bg-[#141715] px-2 py-0.5 text-[10px] font-semibold text-[#B0BAB4]">
-              <Cloud className="h-2.5 w-2.5 text-[#34C77B]" />
-              Cloud synced
+              {syncStatus === "offline" ? (
+                <>
+                  <CloudOff className="h-2.5 w-2.5 text-[#E5B43B]" />
+                  Offline · Saved locally
+                </>
+              ) : syncStatus === "syncing" ? (
+                <>
+                  <Loader2 className="h-2.5 w-2.5 animate-spin text-white" />
+                  Syncing...
+                </>
+              ) : (
+                <>
+                  <Cloud className="h-2.5 w-2.5 text-[#34C77B]" />
+                  Cloud synced
+                </>
+              )}
             </span>
           </div>
         </div>

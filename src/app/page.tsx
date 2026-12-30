@@ -61,7 +61,7 @@ export default function HomePage() {
     deleteFoodEntry,
     restoreFoodEntry,
   } = useEatWellStore();
-  const { user, authReady, syncing, signOut } = useFirebaseSync();
+  const { user, authReady, syncing, syncStatus, signOut } = useFirebaseSync();
 
   useEffect(() => {
     setHydrated(true);
@@ -242,6 +242,7 @@ export default function HomePage() {
         <AccountSettingsModal
           isOpen={accountOpen}
           user={user}
+          syncStatus={syncStatus}
           onOpenCoach={() => setCoachOpen(true)}
           onSignOut={async () => {
             setAccountOpen(false);
