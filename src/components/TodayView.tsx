@@ -658,50 +658,9 @@ export function TodayView({
           )}
         </div>
 
-        {/* Tappable Window Pills */}
-        {orderedSlots.length > 1 && (
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {orderedSlots.map((s, idx) => {
-              const isSelected = idx === safeSlotIdx;
-              const isLogged = log.entries.some((e) => e.slotId === s.id);
-              const isUpNext = upNextSlotId === s.id;
-              return (
-                <button
-                  key={s.id}
-                  type="button"
-                  onClick={() => setActiveSlotIdx(idx)}
-                  className={`flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
-                    isSelected
-                      ? "bg-white text-[#0A0C0B]"
-                      : "border border-white/10 bg-[#141715] text-[#9EA8A2] hover:border-white/20 hover:text-white"
-                  }`}
-                >
-                  {isLogged && (
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        isSelected ? "bg-[#0A0C0B]" : "bg-[#34C77B]"
-                      }`}
-                    />
-                  )}
-                  <span>{s.label}</span>
-                  {isUpNext && !isLogged && (
-                    <span
-                      className={`text-[9px] font-bold uppercase tracking-wider ${
-                        isSelected ? "text-[#0A0C0B]/70" : "text-white/70"
-                      }`}
-                    >
-                      · Next
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
         {/* Horizontal Bouncy Swipe Track */}
         <div
-          className="overflow-hidden -mx-1 px-1"
+          className="overflow-hidden rounded-[22px]"
           onTouchStart={handleScheduleTouchStart}
           onTouchMove={handleScheduleTouchMove}
           onTouchEnd={handleScheduleTouchEnd}
@@ -760,7 +719,7 @@ export function TodayView({
                 slot.role === "pre_workout" || slot.role === "post_workout";
 
               return (
-                <div key={slot.id} className="w-full shrink-0 px-0.5">
+                <div key={slot.id} className="w-full shrink-0">
                   <div
                     className={`bitalyze-card px-3.5 py-3 transition-colors ${
                       upNextSlotId === slot.id ? "border-white/25" : ""
