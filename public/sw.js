@@ -1,5 +1,5 @@
-// Eat Well — Lightweight Network-First PWA Service Worker
-// Ensures installed PWAs update cleanly in a single refresh without serving stale HTML or chunks.
+// Eat Well — Network-First PWA Service Worker (WebAPK + Share Target compatible)
+// Keeps installed PWAs always fresh on 1 refresh while satisfying Chrome WebAPK installability.
 
 self.addEventListener("install", () => {
   self.skipWaiting();
@@ -22,12 +22,14 @@ self.addEventListener("message", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  // Always let navigation, API, and non-GET requests go straight to the network
+  const url = new URL(request.url);
+
+  // Only intercept same-origin GET navigations (network-first, never stale)
   if (
-    request.method !== "GET" ||
-    request.mode === "navigate" ||
-    request.url.includes("/api/")
+    request.method === "GET" &&
+    url.origin === self.location.origin &&
+    request.mode === "navigate"
   ) {
-    return;
+    event.respondWith(fetch(request));
   }
 });
