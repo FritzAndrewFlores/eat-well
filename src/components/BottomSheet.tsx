@@ -20,14 +20,12 @@ let activeSheetCount = 0;
 function lockBodyScroll() {
   activeSheetCount += 1;
   if (activeSheetCount === 1 && typeof document !== "undefined") {
-    document.documentElement.style.overflow = "hidden";
     document.body.style.overflow = "hidden";
   }
 }
 function unlockBodyScroll() {
   activeSheetCount = Math.max(0, activeSheetCount - 1);
   if (activeSheetCount === 0 && typeof document !== "undefined") {
-    document.documentElement.style.overflow = "";
     document.body.style.overflow = "";
   }
 }
@@ -91,7 +89,7 @@ export function BottomSheet({
     }
   }, [isOpen, mounted]);
 
-  // Deterministic pop-up animation right after mounting (forced reflow guarantees 0 skipped frames)
+  // Smooth pop-up animation using double-rAF (0 forced synchronous reflow on mobile)
   useEffect(() => {
     if (!mounted || !isOpen) return;
     const panel = panelRef.current;
@@ -104,19 +102,22 @@ export function BottomSheet({
     backdrop.style.transition = "none";
     backdrop.style.opacity = "0";
 
-    // 2. Force browser layout/paint commit at starting position
-    void panel.getBoundingClientRect();
-
-    // 3. Animate cleanly up into place on the very next frame
-    const raf = requestAnimationFrame(() => {
-      if (isClosingRef.current) return;
-      panel.style.transition = `transform ${OPEN_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
-      panel.style.transform = "translate3d(0, 0, 0)";
-      backdrop.style.transition = `opacity ${OPEN_MS}ms ease-out`;
-      backdrop.style.opacity = "1";
+    // 2. Let the browser paint the initial off-screen frame, then trigger GPU slide-up
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        if (isClosingRef.current) return;
+        panel.style.transition = `transform ${OPEN_MS}ms cubic-bezier(0.22, 1, 0.36, 1)`;
+        panel.style.transform = "translate3d(0, 0, 0)";
+        backdrop.style.transition = `opacity ${OPEN_MS}ms ease-out`;
+        backdrop.style.opacity = "1";
+      });
     });
 
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      cancelAnimationFrame(raf1);
+      if (raf2) cancelAnimationFrame(raf2);
+    };
   }, [mounted, isOpen]);
 
   // Escape key support
@@ -315,8 +316,9 @@ export function BottomSheet({
           transform: "translate3d(0, 100%, 0)",
           willChange: "transform",
           overscrollBehavior: "contain",
+          contain: "layout style",
         }}
-        className={`relative z-10 w-full max-w-[440px] rounded-t-[30px] border-t border-x border-white/10 bg-[#111412] shadow-2xl ${panelClassName}`}
+        className={`relative z-10 w-full max-w-[440px] rounded-t-[30px] border-t border-x border-white/12 bg-[#111412] ${panelClassName}`}
       >
         {showHandle && (
           <div

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -18,7 +18,12 @@ import {
   GOAL_META,
   isValidBodyFatPct,
 } from "@/lib/nutrition-engine";
-import { ActivityLevel, FitnessGoal, MacroViewMode } from "@/types/nutrition";
+import {
+  ActivityLevel,
+  FitnessGoal,
+  MacroViewMode,
+  UserProfile,
+} from "@/types/nutrition";
 
 interface CoachGoalModalProps {
   isOpen: boolean;
@@ -39,8 +44,37 @@ export function CoachGoalModal({
   isOpen,
   onClose,
 }: CoachGoalModalProps) {
-  const { profile, completeOnboarding } = useEatWellStore();
+  const profile = useEatWellStore((s) => s.profile);
+  const completeOnboarding = useEatWellStore((s) => s.completeOnboarding);
 
+  return (
+    <BottomSheet
+      isOpen={isOpen}
+      onClose={onClose}
+      panelClassName="flex max-h-[90dvh] flex-col overflow-hidden"
+    >
+      <CoachGoalContent
+        profile={profile}
+        completeOnboarding={completeOnboarding}
+        onClose={onClose}
+      />
+    </BottomSheet>
+  );
+}
+
+/**
+ * Mounted only while BottomSheet is visible — initializes cleanly from `profile`
+ * on mount with zero useEffect setState cascades and zero background renders.
+ */
+function CoachGoalContent({
+  profile,
+  completeOnboarding,
+  onClose,
+}: {
+  profile: UserProfile;
+  completeOnboarding: ReturnType<typeof useEatWellStore.getState>["completeOnboarding"];
+  onClose: () => void;
+}) {
   const [section, setSection] = useState<CoachSection>("goal");
   const [goal, setGoal] = useState<FitnessGoal>(profile.goal);
   const [sex, setSex] = useState<"male" | "female">(profile.sex);
@@ -70,29 +104,6 @@ export function CoachGoalModal({
   const [usualGymTime, setUsualGymTime] = useState(profile.usualGymTime);
   const [dietaryNotes, setDietaryNotes] = useState(profile.dietaryNotes);
 
-  // Sync local form state when modal opens
-  useEffect(() => {
-    if (!isOpen) return;
-    setSection("goal");
-    setGoal(profile.goal);
-    setSex(profile.sex);
-    setAge(String(profile.age));
-    setHeightCm(String(profile.heightCm));
-    setWeightKg(String(profile.weightKg));
-    setGoalWeightKg(String(profile.goalWeightKg));
-    setBodyFatStr(
-      isValidBodyFatPct(profile.bodyFatPct) ? String(profile.bodyFatPct) : ""
-    );
-    setCarbCyclingEnabled(Boolean(profile.carbCyclingEnabled));
-    setTrainingDaysPerWeek(profile.trainingDaysPerWeek ?? 4);
-    setViewMode(profile.carbCyclingEnabled ? "training" : "average");
-    setActivityLevel(profile.activityLevel);
-    setWakeTime(profile.wakeTime);
-    setSleepTime(profile.sleepTime);
-    setUsualGymTime(profile.usualGymTime);
-    setDietaryNotes(profile.dietaryNotes);
-  }, [isOpen, profile]);
-
   const numAge = Math.max(12, Math.min(100, Number(age) || 24));
   const numHeight = Math.max(100, Math.min(250, Number(heightCm) || 170));
   const numWeight = Math.max(30, Math.min(250, Number(weightKg) || 65));
@@ -108,17 +119,31 @@ export function CoachGoalModal({
       (parsedBf as number) < 4 ||
       (parsedBf as number) > 60);
 
-  const plan = computeNutritionPlan({
-    sex,
-    age: numAge,
-    heightCm: numHeight,
-    weightKg: numWeight,
-    bodyFatPct: validBf,
-    activityLevel,
-    goal,
-    carbCyclingEnabled,
-    trainingDaysPerWeek,
-  });
+  const plan = useMemo(
+    () =>
+      computeNutritionPlan({
+        sex,
+        age: numAge,
+        heightCm: numHeight,
+        weightKg: numWeight,
+        bodyFatPct: validBf,
+        activityLevel,
+        goal,
+        carbCyclingEnabled,
+        trainingDaysPerWeek,
+      }),
+    [
+      sex,
+      numAge,
+      numHeight,
+      numWeight,
+      validBf,
+      activityLevel,
+      goal,
+      carbCyclingEnabled,
+      trainingDaysPerWeek,
+    ]
+  );
 
   const displayedTargets =
     viewMode === "training"
@@ -127,18 +152,32 @@ export function CoachGoalModal({
       ? plan.restDay
       : plan.average;
 
-  const { proteinPct, carbsPct, fatPct } =
-    calculateMacroPercentages(displayedTargets);
+  const { proteinPct, carbsPct, fatPct } = useMemo(
+    () => calculateMacroPercentages(displayedTargets),
+    [displayedTargets]
+  );
 
-  const { advisories, pace } = evaluateRoutineAdvisories({
-    sex,
-    weightKg: numWeight,
-    goalWeightKg: numGoalWeight,
-    bodyFatPct: validBf,
-    goal,
-    tdee: plan.tdee,
-    averageCalories: plan.average.calories,
-  });
+  const { advisories, pace } = useMemo(
+    () =>
+      evaluateRoutineAdvisories({
+        sex,
+        weightKg: numWeight,
+        goalWeightKg: numGoalWeight,
+        bodyFatPct: validBf,
+        goal,
+        tdee: plan.tdee,
+        averageCalories: plan.average.calories,
+      }),
+    [
+      sex,
+      numWeight,
+      numGoalWeight,
+      validBf,
+      goal,
+      plan.tdee,
+      plan.average.calories,
+    ]
+  );
 
   const handleSave = () => {
     const effectiveCarbCycling = carbCyclingEnabled || viewMode !== "average";
@@ -169,11 +208,7 @@ export function CoachGoalModal({
   };
 
   return (
-    <BottomSheet
-      isOpen={isOpen}
-      onClose={onClose}
-      panelClassName="flex max-h-[90dvh] flex-col overflow-hidden"
-    >
+    <>
         {/* Pinned Header + Live Macro Strip */}
         <div className="shrink-0 space-y-3 border-b border-white/[0.06] bg-[#111412] px-5 pt-2 pb-3.5">
           <div className="flex items-center justify-between">
@@ -282,7 +317,7 @@ export function CoachGoalModal({
         {/* Scrollable Tab Body (Each Tab Fits Cleanly Without Long Scrolling) */}
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {section === "goal" && (
-            <div key="goal" className="anim-view space-y-3.5">
+            <div key="goal" className="space-y-3.5">
               {/* Compact 2-Column Goal Grid */}
               <div className="grid grid-cols-2 gap-2">
                 {GOALS.map((g, idx) => {
@@ -593,6 +628,6 @@ export function CoachGoalModal({
             Apply Goal &amp; Rebuild Schedules
           </button>
         </div>
-    </BottomSheet>
+    </>
   );
 }
