@@ -2,6 +2,7 @@
 
 import type { User } from "firebase/auth";
 import { AppTab } from "@/types/nutrition";
+import { hapticLight, hapticTap } from "@/lib/haptics";
 import {
   BarChart3,
   CalendarClock,
@@ -45,7 +46,10 @@ export function BottomNav({
     return (
       <button
         type="button"
-        onClick={() => onSelectTab(tab)}
+        onClick={() => {
+          if (tab !== activeTab) hapticLight();
+          onSelectTab(tab);
+        }}
         className={`flex flex-col items-center justify-center gap-1 py-2 px-2 transition-colors ${
           active ? "text-white" : "text-[#6D7771] hover:text-[#B0BAB4]"
         }`}
@@ -73,7 +77,10 @@ export function BottomNav({
           <div className="flex items-center justify-center">
             <button
               type="button"
-              onClick={onOpenScanner}
+              onClick={() => {
+                hapticTap();
+                onOpenScanner();
+              }}
               aria-label="Scan or log food"
               className="flex h-14 w-14 -translate-y-1.5 items-center justify-center rounded-full bg-white text-[#0A0C0B] shadow-[0_6px_24px_rgba(255,255,255,0.22)] transition-transform hover:scale-105 active:scale-95"
             >
@@ -112,7 +119,10 @@ export function BottomNav({
           {/* Primary Log Meal CTA */}
           <button
             type="button"
-            onClick={onOpenScanner}
+            onClick={() => {
+              hapticTap();
+              onOpenScanner();
+            }}
             aria-label="Scan or log food"
             title="Log Meal"
             className="flex h-11 w-full items-center justify-center gap-2 rounded-2xl bg-white text-xs font-bold text-[#0A0C0B] transition-transform hover:opacity-95 active:scale-[0.97]"
@@ -129,7 +139,10 @@ export function BottomNav({
                 <button
                   key={tab}
                   type="button"
-                  onClick={() => onSelectTab(tab)}
+                  onClick={() => {
+                    if (tab !== activeTab) hapticLight();
+                    onSelectTab(tab);
+                  }}
                   title={label}
                   className={`flex w-full items-center justify-center lg:justify-start gap-3 rounded-xl px-2.5 lg:px-3.5 py-2.5 text-xs font-semibold transition-colors ${
                     active

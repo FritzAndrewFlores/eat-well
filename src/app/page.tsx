@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { AppTab, FoodEntry, MealSlot } from "@/types/nutrition";
 import { getTodayKey } from "@/lib/nutrition-engine";
 import { buildAiHeaders } from "@/lib/api-client";
+import { hapticSuccess } from "@/lib/haptics";
 import { useEatWellStore } from "@/store/useEatWellStore";
 import { useFirebaseSync } from "@/hooks/useFirebaseSync";
 import { LoginScreen } from "@/components/LoginScreen";
@@ -189,6 +190,7 @@ export default function HomePage() {
   }, [hydrated, authReady, syncing, user, pendingRawShare, geminiApiKey]);
 
   const showToast = useCallback((message: string, onUndo?: () => void) => {
+    hapticSuccess();
     setToast({ id: Date.now(), message, onUndo });
   }, []);
 

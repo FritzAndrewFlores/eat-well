@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { hapticLight } from "@/lib/haptics";
 
 export interface SegmentedOption<T extends string> {
   id: T;
@@ -72,7 +73,10 @@ export function SegmentedControl<T extends string>({
             type="button"
             role="tab"
             aria-selected={active}
-            onClick={() => onChange(opt.id)}
+            onClick={() => {
+              if (opt.id !== value) hapticLight();
+              onChange(opt.id);
+            }}
             className={`relative z-10 flex items-center justify-center gap-1.5 font-bold transition-colors duration-200 ${
               isXs ? "px-2 py-0.5 text-[10px]" : "py-2 text-xs"
             } ${active ? "text-[#0A0C0B]" : "text-[#8F9993] hover:text-white"}`}

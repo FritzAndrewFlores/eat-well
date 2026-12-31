@@ -30,6 +30,8 @@ import {
 import type { User } from "firebase/auth";
 import { ConcentricRing } from "./ConcentricRing";
 import { SegmentedControl } from "./SegmentedControl";
+import { AnimatedNumber } from "./AnimatedNumber";
+import { hapticLight, hapticSuccess, hapticTap } from "@/lib/haptics";
 import { FoodEntry, MealSlot } from "@/types/nutrition";
 
 interface TodayViewProps {
@@ -57,6 +59,15 @@ function formatLoggedClock(raw?: string): string {
     minute: "2-digit",
     hour12: true,
   });
+}
+
+function formatSlotCountdown(slotTime: string, nowMinutes: number): string {
+  const diff = timeToMinutes(slotTime) - nowMinutes;
+  if (diff <= 0) return "Ready now";
+  if (diff < 60) return `In ${diff}m`;
+  const h = Math.floor(diff / 60);
+  const m = diff % 60;
+  return m > 0 ? `In ${h}h ${m}m` : `In ${h}h`;
 }
 
 export function TodayView({
@@ -89,6 +100,21 @@ export function TodayView({
   const [switchingId, setSwitchingId] = useState<string | null>(null);
   const [fastElapsed, setFastElapsed] = useState("0h 00m");
   const [activeSlotIdx, setActiveSlotIdx] = useState(0);
+  const [waterSplashKey, setWaterSplashKey] = useState(0);
+  const [workoutPulseKey, setWorkoutPulseKey] = useState(0);
+  const [nowMinutes, setNowMinutes] = useState(() => {
+    const d = new Date();
+    return d.getHours() * 60 + d.getMinutes();
+  });
+
+  // Refresh live countdown cue once a minute
+  useEffect(() => {
+    const id = setInterval(() => {
+      const d = new Date();
+      setNowMinutes(d.getHours() * 60 + d.getMinutes());
+    }, 60_000);
+    return () => clearInterval(id);
+  }, []);
 
   const trackRef = useRef<HTMLDivElement>(null);
   const swipeOffsetRef = useRef<number>(0);
@@ -363,6 +389,7 @@ export function TodayView({
       track.style.transform = `translate3d(${-nextIdx * 100}%, 0, 0)`;
     }
     if (nextIdx !== safeSlotIdx) {
+      hapticLight();
       setActiveSlotIdx(nextIdx);
     }
 
@@ -469,26 +496,27 @@ export function TodayView({
               <span className="text-[10px] font-semibold tracking-[0.22em] text-[#7F8B84] uppercase">
                 CALORIES
               </span>
-              <span className="mt-1 text-[44px] font-extrabold leading-none tracking-tight text-white tabular-nums">
-                {totals.calories.toLocaleString()}
-              </span>
+              <AnimatedNumber
+                value={totals.calories}
+                className="mt-1 text-[44px] font-extrabold leading-none tracking-tight text-white tabular-nums"
+              />
               <span className="mt-1.5 text-[11px] font-medium text-[#8F9993] tabular-nums">
                 of {activeTargets.calories.toLocaleString()} kcal
               </span>
               <span
-                className={`mt-2 rounded-full px-2.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                className={`mt-2 rounded-full px-2.5 py-0.5 text-[10px] font-bold tabular-nums transition-colors duration-300 ${
                   isOver
                     ? "bg-[#EF4444]/15 text-[#FCA5A5]"
                     : "bg-[#22C58B]/15 text-[#34D399]"
                 }`}
               >
-                {isOver
-                  ? `+${delta.toLocaleString()} over`
-                  : `${delta.toLocaleString()} left`}
+                {isOver ? "+" : ""}
+                <AnimatedNumber value={delta} />{" "}
+                {isOver ? "over" : "left"}
               </span>
               <span className="mt-2 flex items-center gap-1 text-[11px] font-medium text-[#5CA4F8] tabular-nums">
                 <Droplets className="h-3 w-3 fill-[#5CA4F8]/30" />
-                {log.waterMl.toLocaleString()} / {profile.waterGoalMl.toLocaleString()} mL
+                <AnimatedNumber value={log.waterMl} /> / {profile.waterGoalMl.toLocaleString()} mL
               </span>
             </ConcentricRing>
           );
@@ -513,7 +541,7 @@ export function TodayView({
       </section>
 
       {/* 2x2 Macro Cards (Exact Bitalyze Grid) */}
-      <section className="grid grid-cols-2 gap-3">
+      <section className="anim-view stagger-1 grid grid-cols-2 gap-3">
         {[
           {
             label: "Protein eaten",
@@ -541,18 +569,35 @@ export function TodayView({
           },
         ].map((m) => {
           const pct = Math.min(100, Math.round((m.value / Math.max(1, m.target)) * 100));
+          const hit = pct >= 100;
           return (
-            <div key={m.label} className="bitalyze-card p-4">
-              <div className="flex items-baseline gap-0.5 tabular-nums">
-                <span className="text-2xl font-bold text-white">{m.value}</span>
-                <span className="text-sm font-medium text-[#8F9993]">g</span>
+            <div
+              key={m.label}
+              className={`bitalyze-card p-4 transition-all duration-300 ${
+                hit ? "border-white/18" : ""
+              }`}
+            >
+              <div className="flex items-baseline justify-between gap-1 tabular-nums">
+                <div className="flex items-baseline gap-0.5">
+                  <AnimatedNumber
+                    value={m.value}
+                    className="text-2xl font-bold text-white"
+                  />
+                  <span className="text-sm font-medium text-[#8F9993]">g</span>
+                </div>
+                {hit && (
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: m.color }}
+                  />
+                )}
               </div>
               <p className="mt-1 text-xs font-medium text-[#8F9993]">
                 {m.label}
               </p>
               <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/8">
                 <div
-                  className="h-full rounded-full transition-all duration-500"
+                  className="h-full rounded-full transition-[width] duration-500 ease-out"
                   style={{ width: `${pct}%`, backgroundColor: m.color }}
                 />
               </div>
@@ -576,13 +621,22 @@ export function TodayView({
             (p) => log.activePresetId === p.id || p.gymTime === log.gymTime
           );
         return (
-          <section className="bitalyze-card relative overflow-hidden p-3.5">
+          <section className="bitalyze-card anim-view stagger-2 relative overflow-hidden p-3.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <button
                   type="button"
-                  onClick={() => toggleWorkoutCompleted(selectedDate)}
-                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95 ${
+                  onClick={() => {
+                    const willComplete = !log.workoutCompleted;
+                    toggleWorkoutCompleted(selectedDate);
+                    if (willComplete) {
+                      hapticSuccess();
+                      setWorkoutPulseKey((k) => k + 1);
+                    } else {
+                      hapticLight();
+                    }
+                  }}
+                  className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-all active:scale-95 ${
                     log.workoutCompleted
                       ? "border-[#22C58B]/50 bg-[#22C58B]/20 text-[#34D399]"
                       : "border-white/10 bg-white/[0.04] text-[#9EA8A2] hover:border-white/20 hover:text-white"
@@ -590,6 +644,13 @@ export function TodayView({
                   title="Toggle workout completed"
                   aria-label="Toggle workout completed"
                 >
+                  {workoutPulseKey > 0 && log.workoutCompleted && (
+                    <span
+                      key={workoutPulseKey}
+                      aria-hidden="true"
+                      className="anim-pulse-ring pointer-events-none absolute inset-0 rounded-xl border-2 border-[#34D399]"
+                    />
+                  )}
                   {log.workoutCompleted ? (
                     <Check className="h-4 w-4" />
                   ) : (
@@ -688,7 +749,7 @@ export function TodayView({
       })()}
 
       {/* Swipeable Eating Schedule Carousel */}
-      <section className="space-y-2.5">
+      <section className="anim-view stagger-3 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-bold text-white">Eating Schedule</h2>
           {orderedSlots.length > 1 && (
@@ -798,8 +859,13 @@ export function TodayView({
                           {slot.label}
                         </h3>
                         {upNextSlotId === slot.id ? (
-                          <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#0A0C0B]">
-                            Up Next
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-[#0A0C0B]">
+                            <span>Up Next</span>
+                            {selectedDate === todayKey && (
+                              <span className="font-semibold text-[#0A0C0B]/65">
+                                · {formatSlotCountdown(slot.time, nowMinutes)}
+                              </span>
+                            )}
                           </span>
                         ) : isPeri ? (
                           <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-[#9EA8A2]">
@@ -1036,30 +1102,54 @@ export function TodayView({
       </section>
 
       {/* Hydration & Fast Wave Cards */}
-      <section className="grid grid-cols-2 gap-3">
+      <section className="anim-view stagger-4 grid grid-cols-2 gap-3">
         {/* Hydration Card (tap card +250mL, tap minus -250mL) */}
         <div
           role="button"
           tabIndex={0}
-          onClick={() => addWater(selectedDate, 250)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") addWater(selectedDate, 250);
+          onClick={() => {
+            const nextMl = log.waterMl + 250;
+            const crossedGoal =
+              log.waterMl < profile.waterGoalMl && nextMl >= profile.waterGoalMl;
+            addWater(selectedDate, 250);
+            setWaterSplashKey((k) => k + 1);
+            if (crossedGoal) hapticSuccess();
+            else hapticTap();
           }}
-          className="bitalyze-card relative cursor-pointer overflow-hidden p-4 pb-6 text-left transition-transform active:scale-[0.98] focus:outline-none"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              addWater(selectedDate, 250);
+              setWaterSplashKey((k) => k + 1);
+              hapticTap();
+            }
+          }}
+          className="bitalyze-card relative cursor-pointer overflow-hidden p-4 pb-6 text-left transition-transform active:scale-[0.97] focus:outline-none"
         >
+          {/* One-shot tap ripple (0 idle GPU) */}
+          {waterSplashKey > 0 && (
+            <span
+              key={`rip-${waterSplashKey}`}
+              aria-hidden="true"
+              className="anim-water-ripple pointer-events-none absolute left-1/2 top-1/2 h-24 w-24 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#5CA4F8]/30"
+            />
+          )}
+
           {/* Rising water fill (0% -> 100% full card height) */}
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#2E6BBF]/90 via-[#4B89DC]/65 to-[#5CA4F8]/40 transition-all duration-500 ease-out"
+            className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#2E6BBF]/90 via-[#4B89DC]/65 to-[#5CA4F8]/40 transition-[height] duration-500 ease-out"
             style={{
               height: `${waterPct === 0 ? 14 : Math.min(100, Math.max(18, waterPct))}%`,
             }}
           >
             <svg
-              viewBox="0 0 200 12"
+              key={`wave-${waterSplashKey}`}
+              viewBox="0 0 240 12"
               preserveAspectRatio="none"
-              className="absolute -top-2.5 left-0 h-3 w-full fill-[#5CA4F8]/40"
+              className={`absolute -top-2.5 left-0 h-3 w-[200%] fill-[#5CA4F8]/45 ${
+                waterSplashKey > 0 ? "anim-water-slosh" : ""
+              }`}
             >
-              <path d="M0,6 Q50,0 100,6 T200,6 L200,12 L0,12 Z" />
+              <path d="M0,6 Q30,0 60,6 T120,6 T180,6 T240,6 L240,12 L0,12 Z" />
             </svg>
           </div>
 
@@ -1072,18 +1162,21 @@ export function TodayView({
                   onClick={(e) => {
                     e.stopPropagation();
                     addWater(selectedDate, -250);
+                    setWaterSplashKey((k) => k + 1);
+                    hapticLight();
                   }}
                   aria-label="Subtract 250 mL water"
-                  className="flex h-6 w-6 items-center justify-center rounded-full bg-black/30 text-white/85 backdrop-blur-sm hover:bg-black/50 active:scale-90 transition-all"
+                  className="flex h-6 w-6 items-center justify-center rounded-full bg-black/35 text-white/85 hover:bg-black/55 active:scale-90 transition-all"
                 >
                   <Minus className="h-3.5 w-3.5" />
                 </button>
               )}
             </div>
             <div className="mt-2 flex items-baseline gap-1 tabular-nums">
-              <span className="text-2xl font-bold text-white">
-                {log.waterMl.toLocaleString()}
-              </span>
+              <AnimatedNumber
+                value={log.waterMl}
+                className="text-2xl font-bold text-white"
+              />
               <span className="text-xs text-white/70">mL</span>
             </div>
             <p className="mt-1 text-[11px] text-white/75">
@@ -1104,11 +1197,14 @@ export function TodayView({
           return (
             <button
               type="button"
-              onClick={() => toggleFasting(selectedDate)}
-              className="bitalyze-card relative overflow-hidden p-4 pb-6 text-left transition-transform active:scale-[0.98] focus:outline-none"
+              onClick={() => {
+                hapticTap();
+                toggleFasting(selectedDate);
+              }}
+              className="bitalyze-card relative overflow-hidden p-4 pb-6 text-left transition-transform active:scale-[0.97] focus:outline-none"
             >
               <div
-                className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#9A6B26]/90 via-[#B88436]/65 to-[#D4A04B]/40 transition-all duration-500 ease-out"
+                className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#9A6B26]/90 via-[#B88436]/65 to-[#D4A04B]/40 transition-[height] duration-500 ease-out"
                 style={{
                   height: `${log.fastingStartedAt ? Math.max(22, fastPct) : 14}%`,
                 }}
@@ -1123,7 +1219,15 @@ export function TodayView({
               </div>
 
               <div className="relative z-10">
-                <p className="text-sm font-bold text-white">Fast</p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-white">Fast</p>
+                  {log.fastingStartedAt && (
+                    <span
+                      aria-hidden="true"
+                      className="anim-live-dot h-2 w-2 rounded-full bg-[#F5C16C]"
+                    />
+                  )}
+                </div>
                 <div className="mt-2 tabular-nums">
                   <span className="text-2xl font-bold text-white">
                     {fastElapsed}
