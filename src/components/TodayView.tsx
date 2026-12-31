@@ -544,24 +544,28 @@ export function TodayView({
       <section className="anim-view stagger-1 grid grid-cols-2 gap-3">
         {[
           {
+            key: "protein",
             label: "Protein eaten",
             value: totals.protein,
             target: activeTargets.protein,
             color: "#34C77B",
           },
           {
+            key: "fat",
             label: "Fats eaten",
             value: totals.fat,
             target: activeTargets.fat,
             color: "#E05D5D",
           },
           {
+            key: "carbs",
             label: "Carbs eaten",
             value: totals.carbs,
             target: activeTargets.carbs,
             color: "#E5B43B",
           },
           {
+            key: "fiber",
             label: "Fiber eaten",
             value: totals.fiber,
             target: activeTargets.fiber,
@@ -575,18 +579,18 @@ export function TodayView({
           const severity = isOver
             ? Math.min(1, overBy / Math.max(1, m.target))
             : 0;
-          const poolHeightPx = Math.round(6 + severity * 16); // 6px -> 22px
-          const poolWidthPct = Math.round(42 + severity * 58); // 42% -> 100%
-          const oozeScale = Number((0.75 + severity * 0.55).toFixed(2)); // 0.75 -> 1.30
+          const poolHeightPx = Math.round(16 + severity * 28); // 16px -> 44px
+          const poolWidthPct = Math.round(58 + severity * 42); // 58% -> 100%
+          const crackSizePx = Math.round(32 + severity * 24); // 32px -> 56px
           const dripDuration1 = `${(2.35 - severity * 1.1).toFixed(2)}s`; // 2.35s -> 1.25s
           const dripDuration2 = `${(2.85 - severity * 1.25).toFixed(2)}s`; // 2.85s -> 1.60s
           const dripDuration3 = `${(1.95 - severity * 0.8).toFixed(2)}s`; // 1.95s -> 1.15s
-          const dropSize1 = Number((3.8 + severity * 2.2).toFixed(1));
-          const dropSize2 = Number((3.2 + severity * 1.8).toFixed(1));
+          const dropW1 = Math.round(7 + severity * 4); // 7px -> 11px
+          const dropW2 = Math.round(6 + severity * 3); // 6px -> 9px
           const hit = !isOver && pct >= 100;
           return (
             <div
-              key={m.label}
+              key={m.key}
               className={`bitalyze-card relative overflow-hidden p-4 transition-all duration-300 ${
                 isOver
                   ? "border-white/16"
@@ -595,23 +599,19 @@ export function TodayView({
                   : ""
               }`}
             >
-              {/* Dynamic pooled overflow liquid at bottom (grows taller & wider with overflow) */}
+              {/* 3D Glossy Pooled Overflow Liquid at bottom (rises & spreads with overflow) */}
               {isOver && (
-                <svg
+                <img
+                  src={`/effects/pool-${m.key}.webp`}
+                  alt=""
                   aria-hidden="true"
-                  viewBox="0 0 120 22"
-                  preserveAspectRatio="none"
-                  className="pointer-events-none absolute right-0 bottom-0 opacity-90 transition-[height,width] duration-500 ease-out"
+                  decoding="async"
+                  className="pointer-events-none select-none absolute right-0 bottom-0 z-0 object-cover object-bottom opacity-90 transition-[height,width] duration-500 ease-out"
                   style={{
                     height: `${poolHeightPx}px`,
                     width: `${poolWidthPct}%`,
                   }}
-                >
-                  <path
-                    fill={m.color}
-                    d="M0,22 C18,22 28,14 48,15 C68,16 80,6 98,8 C108,9 115,5 120,2 L120,22 Z"
-                  />
-                </svg>
+                />
               )}
 
               <div className="relative z-10 flex items-baseline justify-between gap-1 tabular-nums">
@@ -640,7 +640,7 @@ export function TodayView({
                 {m.label}
               </p>
 
-              {/* Progress Bar with Dynamic Over-Threshold Crack & Fluid Overflow */}
+              {/* Progress Bar with 3D Cracked Glass Ooze & Glossy Falling Droplets */}
               <div className="relative z-10 mt-3">
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/8">
                   <div
@@ -651,89 +651,55 @@ export function TodayView({
 
                 {isOver && (
                   <>
-                    {/* Crisp fracture crack across the pressurized right end of the bar */}
-                    <svg
+                    {/* 3D Shattered Glass Fracture & Glossy Viscous Ooze */}
+                    <img
+                      src={`/effects/crack-${m.key}.webp`}
+                      alt=""
                       aria-hidden="true"
-                      viewBox="0 0 28 14"
-                      className="pointer-events-none absolute -top-[4px] right-1 h-[14px] w-[28px]"
-                    >
-                      <path
-                        d="M13 0.5 L16 4.5 L12.5 8.5 L15.5 13"
-                        fill="none"
-                        stroke="#0A0C0B"
-                        strokeWidth={1.6 + severity * 0.8}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      <path
-                        d="M16 4.5 L22 2.5 M12.5 8.5 L7 10.5"
-                        fill="none"
-                        stroke="#0A0C0B"
-                        strokeWidth={1.1 + severity * 0.4}
-                        strokeLinecap="round"
-                      />
-                      {severity >= 0.45 && (
-                        <path
-                          d="M8.5 1.5 L11 5.5 L8 9.5"
-                          fill="none"
-                          stroke="#0A0C0B"
-                          strokeWidth="1.2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      )}
-                    </svg>
+                      decoding="async"
+                      className="anim-ooze pointer-events-none select-none absolute -top-[10px] -right-[4px] object-contain"
+                      style={{
+                        width: `${crackSizePx}px`,
+                        height: `${crackSizePx}px`,
+                        animationDuration: dripDuration1,
+                      }}
+                    />
 
-                    {/* Fluid oozing from the crack & dripping downward (scales with severity) */}
+                    {/* Falling 3D Glossy Droplet Sprites */}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute right-1.5 top-[5px] flex flex-col items-center"
-                      style={{
-                        transform: `scale(${oozeScale})`,
-                        transformOrigin: "top right",
-                      }}
+                      className="pointer-events-none select-none absolute right-2 top-[8px] h-10 w-8"
                     >
-                      {/* Viscous ooze meniscus hugging the crack */}
-                      <svg
-                        viewBox="0 0 28 13"
-                        className="anim-ooze h-[12px] w-[28px]"
-                        style={{ animationDuration: dripDuration1 }}
-                      >
-                        <path
-                          fill={m.color}
-                          d="M1,0 C5,0 6,10 12,10 C16,10 17,3.5 20,6 C22,7.5 25,2.5 27,0 Z"
-                        />
-                      </svg>
-                      {/* Falling fluid droplet 1 (always active when over) */}
-                      <span
-                        className="anim-drip-1 absolute top-[4px] left-[9px] rounded-full"
+                      <img
+                        src={`/effects/drop-${m.key}.webp`}
+                        alt=""
+                        decoding="async"
+                        className="anim-drip-1 absolute top-0 left-[6px] h-auto"
                         style={{
-                          backgroundColor: m.color,
-                          width: `${dropSize1}px`,
-                          height: `${(dropSize1 * 1.35).toFixed(1)}px`,
+                          width: `${dropW1}px`,
                           animationDuration: dripDuration1,
                         }}
                       />
-                      {/* Falling fluid droplet 2 (appears at >= 25% over) */}
                       {severity >= 0.25 && (
-                        <span
-                          className="anim-drip-2 absolute top-[3px] left-[18px] rounded-full"
+                        <img
+                          src={`/effects/drop-${m.key}.webp`}
+                          alt=""
+                          decoding="async"
+                          className="anim-drip-2 absolute top-0 left-[18px] h-auto"
                           style={{
-                            backgroundColor: m.color,
-                            width: `${dropSize2}px`,
-                            height: `${(dropSize2 * 1.3).toFixed(1)}px`,
+                            width: `${dropW2}px`,
                             animationDuration: dripDuration2,
                           }}
                         />
                       )}
-                      {/* Fast center stream droplet 3 (appears at >= 60% over) */}
                       {severity >= 0.6 && (
-                        <span
-                          className="anim-drip-1 absolute top-[5px] left-[13.5px] rounded-full"
+                        <img
+                          src={`/effects/drop-${m.key}.webp`}
+                          alt=""
+                          decoding="async"
+                          className="anim-drip-1 absolute top-[2px] left-[12px] h-auto"
                           style={{
-                            backgroundColor: m.color,
-                            width: `${(dropSize2 * 0.95).toFixed(1)}px`,
-                            height: `${(dropSize1 * 1.45).toFixed(1)}px`,
+                            width: `${dropW2}px`,
                             animationDuration: dripDuration3,
                             animationDelay: "0.45s",
                           }}
@@ -744,7 +710,13 @@ export function TodayView({
                 )}
               </div>
 
-              <p className="relative z-10 mt-2 text-xs text-[#6D7771] tabular-nums">
+              <p
+                className={`relative z-10 mt-2 text-xs tabular-nums ${
+                  isOver
+                    ? "text-white/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+                    : "text-[#6D7771]"
+                }`}
+              >
                 of {m.target}g
               </p>
             </div>
