@@ -57,14 +57,14 @@ export const ConcentricRing = memo(function ConcentricRing({
       className="relative flex items-center justify-center"
       style={{ width: size, height: size }}
     >
-      {/* Subtle ambient glow behind hero dial */}
+      {/* Subtle ambient glow behind hero dial (pure radial gradient — zero GPU blur filter) */}
       {isHero && clamped > 0.02 && (
         <div
-          className="pointer-events-none absolute inset-6 rounded-full blur-2xl opacity-20 transition-colors duration-700"
+          className="pointer-events-none absolute inset-2 rounded-full opacity-22 transition-opacity duration-500"
           style={{
             background: isOver
-              ? "radial-gradient(circle, #EF4444 0%, transparent 70%)"
-              : "radial-gradient(circle, #22C58B 0%, transparent 70%)",
+              ? "radial-gradient(circle, rgba(239,68,68,0.45) 0%, rgba(239,68,68,0.12) 45%, transparent 72%)"
+              : "radial-gradient(circle, rgba(34,197,139,0.42) 0%, rgba(34,197,139,0.10) 45%, transparent 72%)",
           }}
         />
       )}
@@ -79,13 +79,6 @@ export const ConcentricRing = memo(function ConcentricRing({
             <stop offset="0%" stopColor="#1A1F1C" />
             <stop offset="100%" stopColor="#0C0F0D" />
           </radialGradient>
-          <filter id={`glow-${uid}`} x="-20%" y="-20%" width="140%" height="140%">
-            <feGaussianBlur stdDeviation="3" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
         </defs>
 
         {/* Recessed Obsidian Dial Face */}
@@ -144,8 +137,7 @@ export const ConcentricRing = memo(function ConcentricRing({
             strokeDasharray={outerCirc}
             strokeDashoffset={outerOffset}
             transform={`rotate(-90 ${center} ${center})`}
-            filter={isHero ? `url(#glow-${uid})` : undefined}
-            className="transition-all duration-700 ease-out"
+            className="transition-[stroke-dashoffset] duration-700 ease-out"
           />
         )}
 

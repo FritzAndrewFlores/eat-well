@@ -67,7 +67,19 @@ function sanitizeDailyLogsForCloud(
 }
 
 function stripUndefined<T>(value: T): T {
-  return JSON.parse(JSON.stringify(value)) as T;
+  if (value === null || typeof value !== "object") return value;
+  if (Array.isArray(value)) {
+    return value
+      .filter((item) => item !== undefined)
+      .map((item) => stripUndefined(item)) as unknown as T;
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (v !== undefined) {
+      out[k] = stripUndefined(v);
+    }
+  }
+  return out as T;
 }
 
 function countTotalEntries(logs?: Record<string, DailyLog>): number {
@@ -142,7 +154,6 @@ export function useFirebaseSync() {
     const store = useEatWellStore.getState();
     const ts = store.lastModifiedAt || Date.now();
     dirtyRef.current = false;
-    setSyncStatus("syncing");
 
     try {
       const payload = buildCloudPayload(u, store, ts);
@@ -155,15 +166,15 @@ export function useFirebaseSync() {
         { merge: true }
       );
       setPendingSyncFlag(false);
-      setSyncStatus("synced");
+      setSyncStatus((prev) => (prev === "synced" ? prev : "synced"));
     } catch (err) {
       dirtyRef.current = true;
       setPendingSyncFlag(true);
-      setSyncStatus(
+      const nextStatus: SyncStatus =
         typeof navigator !== "undefined" && !navigator.onLine
           ? "offline"
-          : "synced"
-      );
+          : "synced";
+      setSyncStatus((prev) => (prev === nextStatus ? prev : nextStatus));
       console.error("Firestore save error:", err);
     }
   }, []);
@@ -311,23 +322,19 @@ export function useFirebaseSync() {
 
       if (!dataChanged) return;
 
-      const now = Date.now();
-      isHydratingRef.current = true;
-      useEatWellStore.setState({ syncedUid: user.uid, lastModifiedAt: now });
-      isHydratingRef.current = false;
-
+      // `lastModifiedAt` is already updated atomically inside each store action (0 double localStorage writes!)
       dirtyRef.current = true;
       setPendingSyncFlag(true);
 
       if (typeof navigator !== "undefined" && !navigator.onLine) {
-        setSyncStatus("offline");
+        setSyncStatus((prev) => (prev === "offline" ? prev : "offline"));
         return;
       }
 
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
       saveTimerRef.current = setTimeout(() => {
         void flushToCloud(user);
-      }, 350);
+      }, 800);
     });
 
     // Real-time cross-device sync (only applies when remote snapshot is strictly newer than local)

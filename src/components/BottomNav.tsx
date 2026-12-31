@@ -65,7 +65,7 @@ export function BottomNav({
     <>
       {/* Mobile Portrait Floating Bottom Bar (< 640px) */}
       <nav className="fixed bottom-0 left-1/2 z-40 w-full max-w-[440px] -translate-x-1/2 px-2 pb-2 pt-1 sm:hidden">
-        <div className="relative grid grid-cols-5 items-center rounded-[28px] border border-white/10 bg-[#141715]/95 px-2 py-1 backdrop-blur-xl shadow-[0_-8px_32px_rgba(0,0,0,0.65)]">
+        <div className="relative grid grid-cols-5 items-center rounded-[28px] border border-white/10 bg-[#141715]/[0.98] px-2 py-1 shadow-[0_-6px_20px_rgba(0,0,0,0.55)]">
           {mobileNavBtn("today", "Today", Sun)}
           {mobileNavBtn("progress", "Progress", BarChart3)}
 

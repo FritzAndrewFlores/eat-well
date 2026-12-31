@@ -71,20 +71,20 @@ export function TodayView({
   onEditFoodEntry,
   onNotify,
 }: TodayViewProps) {
-  const {
-    profile,
-    presets,
-    dailyLogs,
-    geminiApiKey,
-    switchDaySchedule,
-    deleteFoodEntry,
-    restoreFoodEntry,
-    clearDayEntries,
-    restoreDayEntries,
-    addWater,
-    toggleFasting,
-    toggleWorkoutCompleted,
-  } = useEatWellStore();
+  const profile = useEatWellStore((s) => s.profile);
+  const presets = useEatWellStore((s) => s.presets);
+  const dayLog = useEatWellStore((s) => s.dailyLogs[selectedDate]);
+  const geminiApiKey = useEatWellStore((s) => s.geminiApiKey);
+  const switchDaySchedule = useEatWellStore((s) => s.switchDaySchedule);
+  const deleteFoodEntry = useEatWellStore((s) => s.deleteFoodEntry);
+  const restoreFoodEntry = useEatWellStore((s) => s.restoreFoodEntry);
+  const clearDayEntries = useEatWellStore((s) => s.clearDayEntries);
+  const restoreDayEntries = useEatWellStore((s) => s.restoreDayEntries);
+  const addWater = useEatWellStore((s) => s.addWater);
+  const toggleFasting = useEatWellStore((s) => s.toggleFasting);
+  const toggleWorkoutCompleted = useEatWellStore(
+    (s) => s.toggleWorkoutCompleted
+  );
 
   const [switchingId, setSwitchingId] = useState<string | null>(null);
   const [fastElapsed, setFastElapsed] = useState("0h 00m");
@@ -98,9 +98,10 @@ export function TodayView({
   const swipeAxisRef = useRef<"x" | "y" | null>(null);
 
   const todayKey = getTodayKey();
-  const log =
-    dailyLogs[selectedDate] ||
-    useEatWellStore.getState().getOrCreateDailyLog(selectedDate);
+  const log = useMemo(
+    () => dayLog || useEatWellStore.getState().getOrCreateDailyLog(selectedDate),
+    [dayLog, selectedDate]
+  );
 
   const totals = useMemo(() => {
     return log.entries.reduce(

@@ -96,17 +96,33 @@ export default function HomePage() {
   const resolvingShareRef = useRef(false);
   const [toast, setToast] = useState<ToastData | null>(null);
 
-  const {
-    profile,
-    dailyLogs,
-    geminiApiKey,
-    getOrCreateDailyLog,
-    addFoodEntry,
-    updateFoodEntry,
-    deleteFoodEntry,
-    restoreFoodEntry,
-  } = useEatWellStore();
+  const onboarded = useEatWellStore((s) => s.profile.onboarded);
+  const currentDayLog = useEatWellStore((s) => s.dailyLogs[selectedDate]);
+  const geminiApiKey = useEatWellStore((s) => s.geminiApiKey);
+  const getOrCreateDailyLog = useEatWellStore((s) => s.getOrCreateDailyLog);
+  const addFoodEntry = useEatWellStore((s) => s.addFoodEntry);
+  const updateFoodEntry = useEatWellStore((s) => s.updateFoodEntry);
+  const deleteFoodEntry = useEatWellStore((s) => s.deleteFoodEntry);
+  const restoreFoodEntry = useEatWellStore((s) => s.restoreFoodEntry);
   const { user, authReady, syncing, syncStatus, signOut } = useFirebaseSync();
+
+  // Track which modals have been opened so unused modal shells never mount or reconcile
+  const openedRef = useRef({
+    scanner: false,
+    edit: false,
+    coach: false,
+    account: false,
+    customSchedule: false,
+    suggestion: false,
+    quickLog: false,
+  });
+  if (scannerOpen) openedRef.current.scanner = true;
+  if (editingEntry) openedRef.current.edit = true;
+  if (coachOpen) openedRef.current.coach = true;
+  if (accountOpen) openedRef.current.account = true;
+  if (customScheduleOpen) openedRef.current.customSchedule = true;
+  if (suggestionSlot) openedRef.current.suggestion = true;
+  if (quickLogOpen) openedRef.current.quickLog = true;
 
   useEffect(() => {
     setHydrated(true);
@@ -194,11 +210,11 @@ export default function HomePage() {
     return <LoginScreen />;
   }
 
-  if (!profile.onboarded) {
+  if (!onboarded) {
     return <OnboardingWizard displayName={user?.displayName || undefined} />;
   }
 
-  const currentLog = dailyLogs[selectedDate] || getOrCreateDailyLog(selectedDate);
+  const currentLog = currentDayLog || getOrCreateDailyLog(selectedDate);
 
   return (
     <div className="min-h-dvh bg-[#050606] sm:bg-[#0A0C0B] sm:pl-[72px] lg:pl-[228px]">
@@ -254,91 +270,105 @@ export default function HomePage() {
           }}
         />
 
-        <FoodScannerModal
-          isOpen={scannerOpen}
-          selectedDate={selectedDate}
-          initialSlotId={scannerSlotId}
-          slots={currentLog.slots}
-          onNotify={showToast}
-          onClose={() => setScannerOpen(false)}
-        />
+        {openedRef.current.scanner && (
+          <FoodScannerModal
+            isOpen={scannerOpen}
+            selectedDate={selectedDate}
+            initialSlotId={scannerSlotId}
+            slots={currentLog.slots}
+            onNotify={showToast}
+            onClose={() => setScannerOpen(false)}
+          />
+        )}
 
-        <EditFoodModal
-          entry={editingEntry}
-          slots={currentLog.slots}
-          onSave={(entryId, updates) => {
-            updateFoodEntry(selectedDate, entryId, updates);
-            showToast("Updated meal");
-          }}
-          onDelete={(entryId) => {
-            const removed = deleteFoodEntry(selectedDate, entryId);
-            if (removed) {
-              showToast(`Removed ${removed.name}`, () =>
-                restoreFoodEntry(selectedDate, removed)
+        {openedRef.current.edit && (
+          <EditFoodModal
+            entry={editingEntry}
+            slots={currentLog.slots}
+            onSave={(entryId, updates) => {
+              updateFoodEntry(selectedDate, entryId, updates);
+              showToast("Updated meal");
+            }}
+            onDelete={(entryId) => {
+              const removed = deleteFoodEntry(selectedDate, entryId);
+              if (removed) {
+                showToast(`Removed ${removed.name}`, () =>
+                  restoreFoodEntry(selectedDate, removed)
+                );
+              }
+            }}
+            onClose={() => setEditingEntry(null)}
+          />
+        )}
+
+        {openedRef.current.coach && (
+          <CoachGoalModal
+            isOpen={coachOpen}
+            onClose={() => setCoachOpen(false)}
+          />
+        )}
+
+        {openedRef.current.account && (
+          <AccountSettingsModal
+            isOpen={accountOpen}
+            user={user}
+            syncStatus={syncStatus}
+            onOpenCoach={() => setCoachOpen(true)}
+            onSignOut={async () => {
+              setAccountOpen(false);
+              await signOut();
+            }}
+            onClose={() => setAccountOpen(false)}
+          />
+        )}
+
+        {openedRef.current.customSchedule && (
+          <CustomScheduleSheet
+            isOpen={customScheduleOpen}
+            selectedDate={selectedDate}
+            onClose={() => setCustomScheduleOpen(false)}
+          />
+        )}
+
+        {openedRef.current.suggestion && (
+          <SlotSuggestionModal
+            slot={suggestionSlot}
+            selectedDate={selectedDate}
+            onClose={() => setSuggestionSlot(null)}
+          />
+        )}
+
+        {openedRef.current.quickLog && (
+          <QuickLogModal
+            isOpen={quickLogOpen}
+            loading={quickLogLoading}
+            error={quickLogError}
+            payload={quickLogPayload}
+            slots={currentLog.slots}
+            entries={currentLog.entries}
+            onPayloadLoaded={(loaded) => {
+              setQuickLogPayload(loaded);
+              setQuickLogError(null);
+            }}
+            onConfirm={(entry) => {
+              const created = addFoodEntry(selectedDate, entry);
+              const targetSlot = currentLog.slots.find(
+                (s) => s.id === entry.slotId
               );
-            }
-          }}
-          onClose={() => setEditingEntry(null)}
-        />
-
-        <CoachGoalModal
-          isOpen={coachOpen}
-          onClose={() => setCoachOpen(false)}
-        />
-
-        <AccountSettingsModal
-          isOpen={accountOpen}
-          user={user}
-          syncStatus={syncStatus}
-          onOpenCoach={() => setCoachOpen(true)}
-          onSignOut={async () => {
-            setAccountOpen(false);
-            await signOut();
-          }}
-          onClose={() => setAccountOpen(false)}
-        />
-
-        <CustomScheduleSheet
-          isOpen={customScheduleOpen}
-          selectedDate={selectedDate}
-          onClose={() => setCustomScheduleOpen(false)}
-        />
-
-        <SlotSuggestionModal
-          slot={suggestionSlot}
-          selectedDate={selectedDate}
-          onClose={() => setSuggestionSlot(null)}
-        />
-
-        <QuickLogModal
-          isOpen={quickLogOpen}
-          loading={quickLogLoading}
-          error={quickLogError}
-          payload={quickLogPayload}
-          slots={currentLog.slots}
-          entries={currentLog.entries}
-          onPayloadLoaded={(loaded) => {
-            setQuickLogPayload(loaded);
-            setQuickLogError(null);
-          }}
-          onConfirm={(entry) => {
-            const created = addFoodEntry(selectedDate, entry);
-            const targetSlot = currentLog.slots.find(
-              (s) => s.id === entry.slotId
-            );
-            showToast(
-              `Logged ${entry.name}${targetSlot ? ` to ${targetSlot.label}` : ""}`,
-              () => deleteFoodEntry(selectedDate, created.id)
-            );
-          }}
-          onClose={() => {
-            setQuickLogOpen(false);
-            setQuickLogLoading(false);
-            setQuickLogError(null);
-            setQuickLogPayload(null);
-            setPendingRawShare(null);
-          }}
-        />
+              showToast(
+                `Logged ${entry.name}${targetSlot ? ` to ${targetSlot.label}` : ""}`,
+                () => deleteFoodEntry(selectedDate, created.id)
+              );
+            }}
+            onClose={() => {
+              setQuickLogOpen(false);
+              setQuickLogLoading(false);
+              setQuickLogError(null);
+              setQuickLogPayload(null);
+              setPendingRawShare(null);
+            }}
+          />
+        )}
       </main>
     </div>
   );

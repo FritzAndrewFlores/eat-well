@@ -261,6 +261,7 @@ export const useEatWellStore = create<EatWellState>()(
             },
           },
           weightHistory: nextWeightHistory,
+          lastModifiedAt: Date.now(),
         });
       },
 
@@ -315,6 +316,7 @@ export const useEatWellStore = create<EatWellState>()(
               aiNote: note,
             },
           },
+          lastModifiedAt: Date.now(),
         });
       },
 
@@ -377,18 +379,21 @@ export const useEatWellStore = create<EatWellState>()(
               aiNote: note,
             },
           },
+          lastModifiedAt: Date.now(),
         });
       },
 
       addPreset: (preset) => {
         set((state) => ({
           presets: [...state.presets, preset],
+          lastModifiedAt: Date.now(),
         }));
       },
 
       deletePreset: (presetId) => {
         set((state) => ({
           presets: state.presets.filter((p) => p.id !== presetId),
+          lastModifiedAt: Date.now(),
         }));
       },
 
@@ -414,6 +419,7 @@ export const useEatWellStore = create<EatWellState>()(
               entries: [...log.entries, newEntry],
             },
           },
+          lastModifiedAt: Date.now(),
         });
         return newEntry;
       },
@@ -432,6 +438,7 @@ export const useEatWellStore = create<EatWellState>()(
               ),
             },
           },
+          lastModifiedAt: Date.now(),
         });
       },
 
@@ -449,6 +456,7 @@ export const useEatWellStore = create<EatWellState>()(
               entries: [...log.entries, entry],
             },
           },
+          lastModifiedAt: Date.now(),
         });
       },
 
@@ -465,6 +473,7 @@ export const useEatWellStore = create<EatWellState>()(
               entries: log.entries.filter((e) => e.id !== entryId),
             },
           },
+          lastModifiedAt: Date.now(),
         });
         return removed;
       },
@@ -482,6 +491,7 @@ export const useEatWellStore = create<EatWellState>()(
               entries: [],
             },
           },
+          lastModifiedAt: Date.now(),
         });
         return removed;
       },
@@ -499,6 +509,7 @@ export const useEatWellStore = create<EatWellState>()(
               entries,
             },
           },
+          lastModifiedAt: Date.now(),
         });
       },
 
@@ -514,6 +525,7 @@ export const useEatWellStore = create<EatWellState>()(
               waterMl: Math.max(0, log.waterMl + deltaMl),
             },
           },
+          lastModifiedAt: Date.now(),
         });
       },
 
@@ -531,6 +543,7 @@ export const useEatWellStore = create<EatWellState>()(
                 : new Date().toISOString(),
             },
           },
+          lastModifiedAt: Date.now(),
         });
       },
 
@@ -546,6 +559,7 @@ export const useEatWellStore = create<EatWellState>()(
               workoutCompleted: !log.workoutCompleted,
             },
           },
+          lastModifiedAt: Date.now(),
         });
       },
 
@@ -576,6 +590,7 @@ export const useEatWellStore = create<EatWellState>()(
             weightKg,
             dailyTargets,
           },
+          lastModifiedAt: Date.now(),
         });
       },
 
