@@ -571,6 +571,18 @@ export function TodayView({
           const pct = Math.min(100, Math.round((m.value / Math.max(1, m.target)) * 100));
           const isOver = m.value > m.target;
           const overBy = Math.max(0, m.value - m.target);
+          // 0 -> 1 severity scale as overflow grows from 1% over up to 100%+ over target
+          const severity = isOver
+            ? Math.min(1, overBy / Math.max(1, m.target))
+            : 0;
+          const poolHeightPx = Math.round(6 + severity * 16); // 6px -> 22px
+          const poolWidthPct = Math.round(42 + severity * 58); // 42% -> 100%
+          const oozeScale = Number((0.75 + severity * 0.55).toFixed(2)); // 0.75 -> 1.30
+          const dripDuration1 = `${(2.35 - severity * 1.1).toFixed(2)}s`; // 2.35s -> 1.25s
+          const dripDuration2 = `${(2.85 - severity * 1.25).toFixed(2)}s`; // 2.85s -> 1.60s
+          const dripDuration3 = `${(1.95 - severity * 0.8).toFixed(2)}s`; // 1.95s -> 1.15s
+          const dropSize1 = Number((3.8 + severity * 2.2).toFixed(1));
+          const dropSize2 = Number((3.2 + severity * 1.8).toFixed(1));
           const hit = !isOver && pct >= 100;
           return (
             <div
@@ -583,17 +595,21 @@ export function TodayView({
                   : ""
               }`}
             >
-              {/* Subtle pooled overflow liquid at bottom-right when over threshold */}
+              {/* Dynamic pooled overflow liquid at bottom (grows taller & wider with overflow) */}
               {isOver && (
                 <svg
                   aria-hidden="true"
-                  viewBox="0 0 120 14"
+                  viewBox="0 0 120 22"
                   preserveAspectRatio="none"
-                  className="pointer-events-none absolute right-0 bottom-0 h-[10px] w-[72%] opacity-85"
+                  className="pointer-events-none absolute right-0 bottom-0 opacity-90 transition-[height,width] duration-500 ease-out"
+                  style={{
+                    height: `${poolHeightPx}px`,
+                    width: `${poolWidthPct}%`,
+                  }}
                 >
                   <path
                     fill={m.color}
-                    d="M0,14 C22,14 34,9 54,10 C74,11 86,3 104,5 C112,6 117,4 120,2 L120,14 Z"
+                    d="M0,22 C18,22 28,14 48,15 C68,16 80,6 98,8 C108,9 115,5 120,2 L120,22 Z"
                   />
                 </svg>
               )}
@@ -624,7 +640,7 @@ export function TodayView({
                 {m.label}
               </p>
 
-              {/* Progress Bar with Over-Threshold Crack & Fluid Overflow */}
+              {/* Progress Bar with Dynamic Over-Threshold Crack & Fluid Overflow */}
               <div className="relative z-10 mt-3">
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/8">
                   <div
@@ -638,51 +654,91 @@ export function TodayView({
                     {/* Crisp fracture crack across the pressurized right end of the bar */}
                     <svg
                       aria-hidden="true"
-                      viewBox="0 0 24 12"
-                      className="pointer-events-none absolute -top-[3px] right-1.5 h-[12px] w-[24px]"
+                      viewBox="0 0 28 14"
+                      className="pointer-events-none absolute -top-[4px] right-1 h-[14px] w-[28px]"
                     >
                       <path
-                        d="M11 0.5 L14 4 L10.5 7.5 L13.5 11.5"
+                        d="M13 0.5 L16 4.5 L12.5 8.5 L15.5 13"
                         fill="none"
                         stroke="#0A0C0B"
-                        strokeWidth="1.9"
+                        strokeWidth={1.6 + severity * 0.8}
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
                       <path
-                        d="M14 4 L19.5 2.5 M10.5 7.5 L5.5 9"
+                        d="M16 4.5 L22 2.5 M12.5 8.5 L7 10.5"
                         fill="none"
                         stroke="#0A0C0B"
-                        strokeWidth="1.2"
+                        strokeWidth={1.1 + severity * 0.4}
                         strokeLinecap="round"
                       />
+                      {severity >= 0.45 && (
+                        <path
+                          d="M8.5 1.5 L11 5.5 L8 9.5"
+                          fill="none"
+                          stroke="#0A0C0B"
+                          strokeWidth="1.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      )}
                     </svg>
 
-                    {/* Fluid oozing from the crack & dripping downward */}
+                    {/* Fluid oozing from the crack & dripping downward (scales with severity) */}
                     <div
                       aria-hidden="true"
-                      className="pointer-events-none absolute right-2 top-[5px] flex flex-col items-center"
+                      className="pointer-events-none absolute right-1.5 top-[5px] flex flex-col items-center"
+                      style={{
+                        transform: `scale(${oozeScale})`,
+                        transformOrigin: "top right",
+                      }}
                     >
                       {/* Viscous ooze meniscus hugging the crack */}
                       <svg
-                        viewBox="0 0 26 12"
-                        className="anim-ooze h-[11px] w-[26px]"
+                        viewBox="0 0 28 13"
+                        className="anim-ooze h-[12px] w-[28px]"
+                        style={{ animationDuration: dripDuration1 }}
                       >
                         <path
                           fill={m.color}
-                          d="M1,0 C5,0 6,9 11,9 C15,9 16,3 19,5 C21,6.5 23,2 25,0 Z"
+                          d="M1,0 C5,0 6,10 12,10 C16,10 17,3.5 20,6 C22,7.5 25,2.5 27,0 Z"
                         />
                       </svg>
-                      {/* Falling fluid droplet 1 */}
+                      {/* Falling fluid droplet 1 (always active when over) */}
                       <span
-                        className="anim-drip-1 absolute top-[4px] left-[8px] h-[6px] w-[4.5px] rounded-full"
-                        style={{ backgroundColor: m.color }}
+                        className="anim-drip-1 absolute top-[4px] left-[9px] rounded-full"
+                        style={{
+                          backgroundColor: m.color,
+                          width: `${dropSize1}px`,
+                          height: `${(dropSize1 * 1.35).toFixed(1)}px`,
+                          animationDuration: dripDuration1,
+                        }}
                       />
-                      {/* Falling fluid droplet 2 */}
-                      <span
-                        className="anim-drip-2 absolute top-[3px] left-[16px] h-[4.5px] w-[3.5px] rounded-full"
-                        style={{ backgroundColor: m.color }}
-                      />
+                      {/* Falling fluid droplet 2 (appears at >= 25% over) */}
+                      {severity >= 0.25 && (
+                        <span
+                          className="anim-drip-2 absolute top-[3px] left-[18px] rounded-full"
+                          style={{
+                            backgroundColor: m.color,
+                            width: `${dropSize2}px`,
+                            height: `${(dropSize2 * 1.3).toFixed(1)}px`,
+                            animationDuration: dripDuration2,
+                          }}
+                        />
+                      )}
+                      {/* Fast center stream droplet 3 (appears at >= 60% over) */}
+                      {severity >= 0.6 && (
+                        <span
+                          className="anim-drip-1 absolute top-[5px] left-[13.5px] rounded-full"
+                          style={{
+                            backgroundColor: m.color,
+                            width: `${(dropSize2 * 0.95).toFixed(1)}px`,
+                            height: `${(dropSize1 * 1.45).toFixed(1)}px`,
+                            animationDuration: dripDuration3,
+                            animationDelay: "0.45s",
+                          }}
+                        />
+                      )}
                     </div>
                   </>
                 )}
