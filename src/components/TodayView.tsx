@@ -575,46 +575,15 @@ export function TodayView({
           const pct = Math.min(100, Math.round((m.value / Math.max(1, m.target)) * 100));
           const isOver = m.value > m.target;
           const overBy = Math.max(0, m.value - m.target);
-          // 0 -> 1 severity scale as overflow grows from 1% over up to 100%+ over target
-          const severity = isOver
-            ? Math.min(1, overBy / Math.max(1, m.target))
-            : 0;
-          const poolHeightPx = Math.round(16 + severity * 28); // 16px -> 44px
-          const poolWidthPct = Math.round(58 + severity * 42); // 58% -> 100%
-          const crackSizePx = Math.round(32 + severity * 24); // 32px -> 56px
-          const dripDuration1 = `${(2.35 - severity * 1.1).toFixed(2)}s`; // 2.35s -> 1.25s
-          const dripDuration2 = `${(2.85 - severity * 1.25).toFixed(2)}s`; // 2.85s -> 1.60s
-          const dripDuration3 = `${(1.95 - severity * 0.8).toFixed(2)}s`; // 1.95s -> 1.15s
-          const dropW1 = Math.round(7 + severity * 4); // 7px -> 11px
-          const dropW2 = Math.round(6 + severity * 3); // 6px -> 9px
           const hit = !isOver && pct >= 100;
           return (
             <div
               key={m.key}
-              className={`bitalyze-card relative overflow-hidden p-4 transition-all duration-300 ${
-                isOver
-                  ? "border-white/16"
-                  : hit
-                  ? "border-white/18"
-                  : ""
+              className={`bitalyze-card p-4 transition-all duration-300 ${
+                isOver || hit ? "border-white/18" : ""
               }`}
             >
-              {/* 3D Glossy Pooled Overflow Liquid at bottom (rises & spreads with overflow) */}
-              {isOver && (
-                <img
-                  src={`/effects/pool-${m.key}.webp`}
-                  alt=""
-                  aria-hidden="true"
-                  decoding="async"
-                  className="pointer-events-none select-none absolute right-0 bottom-0 z-0 object-cover object-bottom opacity-90 transition-[height,width] duration-500 ease-out"
-                  style={{
-                    height: `${poolHeightPx}px`,
-                    width: `${poolWidthPct}%`,
-                  }}
-                />
-              )}
-
-              <div className="relative z-10 flex items-baseline justify-between gap-1 tabular-nums">
+              <div className="flex items-baseline justify-between gap-1 tabular-nums">
                 <div className="flex items-baseline gap-0.5">
                   <AnimatedNumber
                     value={m.value}
@@ -636,87 +605,16 @@ export function TodayView({
                   />
                 ) : null}
               </div>
-              <p className="relative z-10 mt-1 text-xs font-medium text-[#8F9993]">
+              <p className="mt-1 text-xs font-medium text-[#8F9993]">
                 {m.label}
               </p>
-
-              {/* Progress Bar with 3D Cracked Glass Ooze & Glossy Falling Droplets */}
-              <div className="relative z-10 mt-3">
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/8">
-                  <div
-                    className="h-full rounded-full transition-[width] duration-500 ease-out"
-                    style={{ width: `${pct}%`, backgroundColor: m.color }}
-                  />
-                </div>
-
-                {isOver && (
-                  <>
-                    {/* 3D Shattered Glass Fracture & Glossy Viscous Ooze */}
-                    <img
-                      src={`/effects/crack-${m.key}.webp`}
-                      alt=""
-                      aria-hidden="true"
-                      decoding="async"
-                      className="anim-ooze pointer-events-none select-none absolute -top-[10px] -right-[4px] object-contain"
-                      style={{
-                        width: `${crackSizePx}px`,
-                        height: `${crackSizePx}px`,
-                        animationDuration: dripDuration1,
-                      }}
-                    />
-
-                    {/* Falling 3D Glossy Droplet Sprites */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none select-none absolute right-2 top-[8px] h-10 w-8"
-                    >
-                      <img
-                        src={`/effects/drop-${m.key}.webp`}
-                        alt=""
-                        decoding="async"
-                        className="anim-drip-1 absolute top-0 left-[6px] h-auto"
-                        style={{
-                          width: `${dropW1}px`,
-                          animationDuration: dripDuration1,
-                        }}
-                      />
-                      {severity >= 0.25 && (
-                        <img
-                          src={`/effects/drop-${m.key}.webp`}
-                          alt=""
-                          decoding="async"
-                          className="anim-drip-2 absolute top-0 left-[18px] h-auto"
-                          style={{
-                            width: `${dropW2}px`,
-                            animationDuration: dripDuration2,
-                          }}
-                        />
-                      )}
-                      {severity >= 0.6 && (
-                        <img
-                          src={`/effects/drop-${m.key}.webp`}
-                          alt=""
-                          decoding="async"
-                          className="anim-drip-1 absolute top-[2px] left-[12px] h-auto"
-                          style={{
-                            width: `${dropW2}px`,
-                            animationDuration: dripDuration3,
-                            animationDelay: "0.45s",
-                          }}
-                        />
-                      )}
-                    </div>
-                  </>
-                )}
+              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/8">
+                <div
+                  className="h-full rounded-full transition-[width] duration-500 ease-out"
+                  style={{ width: `${pct}%`, backgroundColor: m.color }}
+                />
               </div>
-
-              <p
-                className={`relative z-10 mt-2 text-xs tabular-nums ${
-                  isOver
-                    ? "text-white/80 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
-                    : "text-[#6D7771]"
-                }`}
-              >
+              <p className="mt-2 text-xs text-[#6D7771] tabular-nums">
                 of {m.target}g
               </p>
             </div>
