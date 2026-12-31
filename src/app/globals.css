@@ -239,6 +239,49 @@ input[type="number"] {
   animation: ew-live-dot 2s ease-in-out infinite;
 }
 
+/* Over-threshold macro bar crack & fluid overflow drip (compositor-only) */
+@keyframes ew-drip-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.55);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, 3px, 0) scale(1);
+  }
+  75% {
+    opacity: 0.95;
+    transform: translate3d(0, 26px, 0) scale(0.92, 1.15);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 34px, 0) scale(1.25, 0.5);
+  }
+}
+
+@keyframes ew-ooze-pulse {
+  0%,
+  100% {
+    transform: scaleY(0.92);
+  }
+  50% {
+    transform: scaleY(1.12);
+  }
+}
+
+.anim-drip-1 {
+  animation: ew-drip-fall 2.1s cubic-bezier(0.55, 0.06, 0.68, 0.19) infinite;
+}
+
+.anim-drip-2 {
+  animation: ew-drip-fall 2.7s cubic-bezier(0.55, 0.06, 0.68, 0.19) 1.05s infinite;
+}
+
+.anim-ooze {
+  transform-origin: top center;
+  animation: ew-ooze-pulse 2.1s ease-in-out infinite;
+}
+
 .stagger-1 {
   animation-delay: 25ms;
 }
@@ -262,6 +305,9 @@ input[type="number"] {
   .anim-water-slosh,
   .anim-water-ripple,
   .anim-live-dot,
+  .anim-drip-1,
+  .anim-drip-2,
+  .anim-ooze,
   .liquid-wave-front,
   .liquid-wave-back {
     animation: none !important;

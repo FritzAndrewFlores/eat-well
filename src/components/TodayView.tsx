@@ -569,15 +569,36 @@ export function TodayView({
           },
         ].map((m) => {
           const pct = Math.min(100, Math.round((m.value / Math.max(1, m.target)) * 100));
-          const hit = pct >= 100;
+          const isOver = m.value > m.target;
+          const overBy = Math.max(0, m.value - m.target);
+          const hit = !isOver && pct >= 100;
           return (
             <div
               key={m.label}
-              className={`bitalyze-card p-4 transition-all duration-300 ${
-                hit ? "border-white/18" : ""
+              className={`bitalyze-card relative overflow-hidden p-4 transition-all duration-300 ${
+                isOver
+                  ? "border-white/16"
+                  : hit
+                  ? "border-white/18"
+                  : ""
               }`}
             >
-              <div className="flex items-baseline justify-between gap-1 tabular-nums">
+              {/* Subtle pooled overflow liquid at bottom-right when over threshold */}
+              {isOver && (
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 120 14"
+                  preserveAspectRatio="none"
+                  className="pointer-events-none absolute right-0 bottom-0 h-[10px] w-[72%] opacity-85"
+                >
+                  <path
+                    fill={m.color}
+                    d="M0,14 C22,14 34,9 54,10 C74,11 86,3 104,5 C112,6 117,4 120,2 L120,14 Z"
+                  />
+                </svg>
+              )}
+
+              <div className="relative z-10 flex items-baseline justify-between gap-1 tabular-nums">
                 <div className="flex items-baseline gap-0.5">
                   <AnimatedNumber
                     value={m.value}
@@ -585,23 +606,89 @@ export function TodayView({
                   />
                   <span className="text-sm font-medium text-[#8F9993]">g</span>
                 </div>
-                {hit && (
+                {isOver ? (
+                  <span
+                    className="text-[10px] font-bold tabular-nums"
+                    style={{ color: m.color }}
+                  >
+                    +{overBy}g
+                  </span>
+                ) : hit ? (
                   <span
                     className="h-1.5 w-1.5 rounded-full"
                     style={{ backgroundColor: m.color }}
                   />
-                )}
+                ) : null}
               </div>
-              <p className="mt-1 text-xs font-medium text-[#8F9993]">
+              <p className="relative z-10 mt-1 text-xs font-medium text-[#8F9993]">
                 {m.label}
               </p>
-              <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/8">
-                <div
-                  className="h-full rounded-full transition-[width] duration-500 ease-out"
-                  style={{ width: `${pct}%`, backgroundColor: m.color }}
-                />
+
+              {/* Progress Bar with Over-Threshold Crack & Fluid Overflow */}
+              <div className="relative z-10 mt-3">
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/8">
+                  <div
+                    className="h-full rounded-full transition-[width] duration-500 ease-out"
+                    style={{ width: `${pct}%`, backgroundColor: m.color }}
+                  />
+                </div>
+
+                {isOver && (
+                  <>
+                    {/* Crisp fracture crack across the pressurized right end of the bar */}
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 12"
+                      className="pointer-events-none absolute -top-[3px] right-1.5 h-[12px] w-[24px]"
+                    >
+                      <path
+                        d="M11 0.5 L14 4 L10.5 7.5 L13.5 11.5"
+                        fill="none"
+                        stroke="#0A0C0B"
+                        strokeWidth="1.9"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M14 4 L19.5 2.5 M10.5 7.5 L5.5 9"
+                        fill="none"
+                        stroke="#0A0C0B"
+                        strokeWidth="1.2"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+
+                    {/* Fluid oozing from the crack & dripping downward */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute right-2 top-[5px] flex flex-col items-center"
+                    >
+                      {/* Viscous ooze meniscus hugging the crack */}
+                      <svg
+                        viewBox="0 0 26 12"
+                        className="anim-ooze h-[11px] w-[26px]"
+                      >
+                        <path
+                          fill={m.color}
+                          d="M1,0 C5,0 6,9 11,9 C15,9 16,3 19,5 C21,6.5 23,2 25,0 Z"
+                        />
+                      </svg>
+                      {/* Falling fluid droplet 1 */}
+                      <span
+                        className="anim-drip-1 absolute top-[4px] left-[8px] h-[6px] w-[4.5px] rounded-full"
+                        style={{ backgroundColor: m.color }}
+                      />
+                      {/* Falling fluid droplet 2 */}
+                      <span
+                        className="anim-drip-2 absolute top-[3px] left-[16px] h-[4.5px] w-[3.5px] rounded-full"
+                        style={{ backgroundColor: m.color }}
+                      />
+                    </div>
+                  </>
+                )}
               </div>
-              <p className="mt-2 text-xs text-[#6D7771] tabular-nums">
+
+              <p className="relative z-10 mt-2 text-xs text-[#6D7771] tabular-nums">
                 of {m.target}g
               </p>
             </div>
